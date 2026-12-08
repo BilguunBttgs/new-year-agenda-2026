@@ -1,14 +1,14 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-gip), system-ui, sans-serif;
+  --font-display: var(--font-moglan), var(--font-gip), serif; /* class: font-display */
 }
 
 body {
   background: linear-gradient(180deg, #4d6bd6 0%, #6f6fd0 45%, #7b62b6 100%);
   color: #fff;
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-gip), system-ui, sans-serif;
   overscroll-behavior: none;
 }
 
@@ -47,4 +47,109 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .fade-in, .reveal-card, .reveal-card > * { animation: none; }
+}
+
+/* progress head: star twinkles and turns, glints blink out of step */
+@keyframes sparkle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(45deg) scale(1.25); }
+}
+.sparkle { animation: sparkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes glint {
+  0%, 100% { opacity: 0.15; transform: scale(0.5); }
+  50% { opacity: 1; transform: scale(1); }
+}
+.glint { animation: glint 1.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sparkle, .glint { animation: none; }
+}
+
+/* ---------- agenda list (opened from the top-right button) ---------- */
+.night-sky {
+  pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 12% 0%, rgb(56 190 160 / 0.26), transparent 70%),
+    radial-gradient(55% 45% at 90% 0%, rgb(140 90 255 / 0.32), transparent 70%),
+    linear-gradient(#080d21, #151d42);
+}
+
+.agenda {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --hair: rgb(255 255 255 / 0.2);
+  pointer-events: none;
+}
+.agenda-inner {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: max(88px, 12svh) 20px 140px;
+  mask-image: linear-gradient(black calc(100% - 140px), transparent);
+}
+.agenda-inner::-webkit-scrollbar { display: none; }
+.agenda[data-open="true"] .agenda-inner { pointer-events: auto; }
+@media (min-width: 1024px) {
+  .agenda-inner { left: auto; right: clamp(24px, 9vw, 140px); width: clamp(340px, 32vw, 491px); padding-inline: 0; }
+}
+
+/* closed: rows sit 48px to the right, invisible; they leave fast, last row first */
+.agenda-head, .agenda li {
+  opacity: 0;
+  transform: translateX(48px);
+  transition: opacity 0.28s var(--ease-in), transform 0.28s var(--ease-in);
+  transition-delay: calc((var(--n) - var(--i)) * 22ms);
+}
+/* open: they glide in one after another */
+.agenda[data-open="true"] :is(.agenda-head, li) {
+  opacity: 1;
+  transform: none;
+  transition-duration: 0.8s;
+  transition-timing-function: var(--ease-out);
+  transition-delay: calc(var(--i) * 70ms + 80ms);
+}
+.agenda-head { position: relative; height: 170px; border-top: 1px solid var(--hair); }
+.agenda li { padding-top: 6px; border-top: 1px solid var(--hair); }
+.agenda li:last-child { border-bottom: 1px solid var(--hair); }
+
+.ornament {
+  position: absolute;
+  top: -1px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+}
+.agenda[data-open="true"] .ornament { animation: ornament-swing 2.6s cubic-bezier(0.3, 0.6, 0.4, 1) 0.35s both; }
+@keyframes ornament-swing {
+  0% { transform: rotate(24deg); }
+  25% { transform: rotate(-15deg); }
+  45% { transform: rotate(9deg); }
+  65% { transform: rotate(-5deg); }
+  82% { transform: rotate(2deg); }
+  100% { transform: rotate(0deg); }
+}
+.ornament-cap {
+  width: 14px;
+  height: 9px;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(90deg, #8a6a2a, #f3d68a 45%, #a7822f);
+}
+.ornament-ball {
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.75) 0 6%, #9a86ee 16%, #4c3cab 55%, #1c1550 100%);
+  box-shadow: inset -6px -8px 16px rgb(0 0 0 / 0.35), 0 10px 30px rgb(110 80 255 / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agenda-head, .agenda li { transition-duration: 0s !important; transform: none; }
+  .agenda[data-open="true"] .ornament { animation: none; }
 }

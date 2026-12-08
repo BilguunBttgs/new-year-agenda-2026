@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AGENDA } from "@/lib/agenda";
 import { setMuted, startMusic } from "@/lib/music";
+import Progress from "@/components/Progress";
+import AgendaList, { NightSky } from "@/components/AgendaList";
 
 const SnowGlobe = dynamic(() => import("@/components/SnowGlobe"), {
   ssr: false,
@@ -30,13 +32,15 @@ export default function Home() {
   const started = useRef(false);
   const busy = useRef(false); // true from the reveal-triggering shake until the card is closed
   const indexRef = useRef(0);
+  const listingRef = useRef(false);
   useEffect(() => {
     indexRef.current = index;
-  }, [index]);
+    listingRef.current = showAll;
+  }, [index, showAll]);
 
   const doShake = useCallback(() => {
     const now = Date.now();
-    if (busy.current || now - lastShake.current < SHAKE_COOLDOWN) return;
+    if (busy.current || listingRef.current || now - lastShake.current < SHAKE_COOLDOWN) return;
     lastShake.current = now;
     setShake((s) => s + 1);
     if (indexRef.current >= AGENDA.length - 1) return; // nothing left to reveal: just snow
@@ -67,11 +71,11 @@ export default function Home() {
     return () => window.removeEventListener("devicemotion", onMotion);
   }, [doShake]);
 
-  // First tap: start the music and ask iOS for motion access (both need a user gesture)
+  // Taps start the music (retried on each tap in case the browser blocked it); the first also asks iOS for motion access
   const start = () => {
+    startMusic();
     if (started.current) return;
     started.current = true;
-    startMusic();
     (DeviceMotionEvent as unknown as MotionPermission).requestPermission?.().catch(() => {});
   };
 
@@ -80,46 +84,68 @@ export default function Home() {
     setMute(!muted);
   };
 
-  const item = AGENDA[index];
   const last = index === AGENDA.length - 1;
+  const closeList = useCallback(() => setShowAll(false), []);
+  const hide = revealing || showAll; // title, hint and progress step aside for the reveal and the list
 
   return (
     <main onClick={start} className="relative flex h-dvh flex-col overflow-hidden select-none">
-      <header className="flex items-center justify-between px-4 pt-4">
+      <NightSky open={showAll} />
+
+      <header className="relative z-30 flex items-center justify-between px-4 pt-4">
         <RoundButton label={muted ? "Unmute music" : "Mute music"} onClick={toggleMute}>
-          {muted ? "🔇" : "🔊"}
+          {/* speaker icon: sound waves when playing, a cross when muted */}
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" />
+            {muted ? <path d="m16 9 5 6m0-6-5 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
+          </svg>
         </RoundButton>
-        <RoundButton label="Show all agenda" onClick={() => setShowAll(true)}>
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+        <RoundButton label={showAll ? "Close agenda" : "Show all agenda"} onClick={() => setShowAll(!showAll)}>
+          {/* list icon turns into a cross */}
+          <svg viewBox="0 0 24 24" className="size-5 overflow-visible" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <g className={`origin-center transition duration-500 ${showAll ? "scale-50 rotate-90 opacity-0" : ""}`}>
+              <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+            </g>
+            <g className={`origin-center transition duration-500 ${showAll ? "" : "scale-50 -rotate-90 opacity-0"}`}>
+              <path d="M6 6l12 12M18 6L6 18" />
+            </g>
           </svg>
         </RoundButton>
       </header>
 
-      <div className={`transition-opacity duration-500 ${revealing ? "opacity-0" : ""}`}>
-        <section key={index} className="rise px-6 pt-6 text-center">
-          <p className="text-sm font-medium tracking-widest text-white/70">{item.time}</p>
-          <h1 className="mt-1 text-3xl font-bold drop-shadow-sm">{item.title}</h1>
-          <p className="mx-auto mt-2 max-w-xs text-white/85">{item.text}</p>
-        </section>
+      <div className={`relative transition-opacity duration-500 ${hide ? "opacity-0" : ""}`}>
+        <h1 className="rise px-4 pt-2 text-center text-[#f5eedc] drop-shadow-sm">
+          <span className="inline-block text-left">
+            <span className="font-display block pl-[6%] text-[clamp(1.75rem,8vw,2.75rem)] leading-none">Hello</span>
+            <span className="font-display block text-[clamp(2.6rem,13vw,4.75rem)] leading-[1.05]">PINEBAATARS</span>
+          </span>
+          {/* trailing letter-spacing is cancelled by the negative right margin so the line stays centred */}
+          <span className="mt-2 mr-[-0.55em] block text-[clamp(0.8rem,3.6vw,1.1rem)] font-light tracking-[0.55em]">
+            NEW YEAR PARTY
+          </span>
+        </h1>
       </div>
 
-      <div className="min-h-0 flex-1 [mask-image:linear-gradient(transparent,black_10%,black_88%,transparent)]">
+      {/* globe: slides left on desktop to make room for the list, fades back on phones where the list covers it */}
+      <div className={`relative min-h-0 flex-1 transition-[opacity,translate,scale] [will-change:translate,scale,opacity] duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)] [mask-image:linear-gradient(transparent,black_10%,black_88%,transparent)] ${
+        showAll ? "pointer-events-none max-lg:scale-90 max-lg:opacity-0 lg:-translate-x-[21vw] lg:scale-[1.15]" : ""}`}>
         <SnowGlobe shake={shake} onShake={doShake} zoom={revealing} />
       </div>
 
-      <div className={`pb-2 text-center transition-opacity duration-500 ${revealing ? "opacity-0" : ""}`}>
-        <p className="pulse-soft font-semibold text-white/90">
+      <div className={`relative pb-2 text-center transition-opacity duration-500 ${hide ? "opacity-0" : ""}`}>
+        <p className="pulse-soft font-medium text-white/90">
           {last ? "Happy New Year! ✨" : "Shake the Snow Globe…"}
         </p>
         {!last && <p className="mt-0.5 text-xs text-white/60">Grab it and shake, or flick it with your finger</p>}
       </div>
 
-      <Progress index={index} onSelect={setIndex} />
+      <div className={`relative transition-opacity duration-500 ${showAll ? "pointer-events-none opacity-0" : ""}`}>
+        <Progress index={index} onSelect={setIndex} />
+      </div>
 
       {revealing && <Reveal index={index} onClose={closeReveal} />}
 
-      {showAll && <AllAgenda index={index} onClose={() => setShowAll(false)} onSelect={setIndex} />}
+      <AgendaList open={showAll} index={index} onSelect={setIndex} onClose={closeList} />
     </main>
   );
 }
@@ -131,14 +157,14 @@ function Reveal({ index, onClose }: { index: number; onClose: () => void }) {
     <div className="fade-in fixed inset-0 z-20 grid place-items-center bg-[radial-gradient(circle,transparent_25%,rgb(30_20_80/0.6)_85%)] px-6"
       role="dialog" aria-modal="true" aria-labelledby="reveal-title">
       <div className="reveal-card w-full max-w-sm rounded-3xl bg-white/15 p-7 text-center shadow-2xl ring-1 ring-white/30 backdrop-blur-xl">
-        <p className="text-xs font-semibold tracking-[0.3em] text-white/70 uppercase">
+        <p className="text-xs font-medium tracking-[0.3em] text-white/70 uppercase">
           Next up · {index + 1}/{AGENDA.length}
         </p>
         <p className="mt-4 text-lg font-medium text-white/80">{item.time}</p>
-        <h2 id="reveal-title" className="mt-1 text-4xl font-bold drop-shadow">{item.title}</h2>
+        <h2 id="reveal-title" className="font-display mt-1 text-5xl drop-shadow">{item.title}</h2>
         <p className="mt-3 text-white/90">{item.text}</p>
         <button onClick={onClose} autoFocus
-          className="mt-7 w-full rounded-full bg-white py-3 font-semibold text-indigo-700 shadow-lg active:scale-95">
+          className="mt-7 w-full rounded-full bg-white py-3 font-medium text-indigo-700 shadow-lg active:scale-95">
           Continue
         </button>
       </div>
@@ -155,66 +181,5 @@ function RoundButton({ label, onClick, children }: { label: string; onClick: () 
     >
       {children}
     </button>
-  );
-}
-
-/** Dots along a curved line, one per agenda item (as in the design). */
-function Progress({ index, onSelect }: { index: number; onSelect: (i: number) => void }) {
-  const W = 360, n = AGENDA.length;
-  const point = (t: number) => {
-    // quadratic bezier: starts high-left, dips in the middle, ends high-right
-    const [x0, y0, x1, y1, x2, y2] = [30, 22, 180, 78, 330, 6];
-    const u = 1 - t;
-    return [u * u * x0 + 2 * u * t * x1 + t * t * x2, u * u * y0 + 2 * u * t * y1 + t * t * y2];
-  };
-  const [ax, ay] = point(index / (n - 1));
-  return (
-    <nav aria-label="Agenda progress" className="relative mx-auto w-full max-w-md px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <svg viewBox={`0 0 ${W} 80`} className="w-full overflow-visible">
-        <path d="M30 22 Q180 78 330 6" fill="none" stroke="white" strokeOpacity="0.25" strokeWidth="1.5" />
-        {AGENDA.map((a, i) => {
-          const [x, y] = point(i / (n - 1));
-          return i === index ? null : (
-            <circle key={a.title} cx={x} cy={y} r="5" fill="none" stroke="white" strokeOpacity="0.6" strokeWidth="1.5"
-              className="cursor-pointer" onClick={() => onSelect(i)}>
-              <title>{a.title}</title>
-            </circle>
-          );
-        })}
-        <text x={ax} y={ay + 7} textAnchor="middle" fontSize="22" fill="white">❄</text>
-      </svg>
-      <p className="absolute text-sm font-medium whitespace-nowrap -translate-x-1/2"
-        style={{ left: `${Math.min(86, Math.max(14, (ax / W) * 100))}%`, top: `${((ay + 18) / 80) * 100}%` }}>
-        {AGENDA[index].title}
-      </p>
-    </nav>
-  );
-}
-
-function AllAgenda({ index, onClose, onSelect }: { index: number; onClose: () => void; onSelect: (i: number) => void }) {
-  return (
-    <div className="fixed inset-0 z-10 flex items-end bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <div role="dialog" aria-label="Agenda" onClick={(e) => e.stopPropagation()}
-        className="rise max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white/95 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-slate-900">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-bold">Agenda</h2>
-          <button onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-slate-100">✕</button>
-        </div>
-        <ol className="space-y-2">
-          {AGENDA.map((a, i) => (
-            <li key={a.title}>
-              <button onClick={() => { onSelect(i); onClose(); }}
-                className={`flex w-full gap-4 rounded-2xl p-3 text-left ${i === index ? "bg-indigo-100" : "hover:bg-slate-100"}`}>
-                <span className="w-12 shrink-0 pt-0.5 text-sm font-semibold text-indigo-600">{a.time}</span>
-                <span>
-                  <span className="block font-semibold">{a.title}</span>
-                  <span className="block text-sm text-slate-600">{a.text}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </div>
   );
 }

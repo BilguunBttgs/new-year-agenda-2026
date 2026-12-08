@@ -177,6 +177,7 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
   );
 }
 
+const BASE_FOV = 32;
 const GOAL = new THREE.Vector3();
 const AIM = new THREE.Vector3();
 const LOOK = new THREE.Vector3();
@@ -185,12 +186,14 @@ const LOOK = new THREE.Vector3();
 function Rig({ zoom }: { zoom: boolean }) {
   useFrame(({ camera, size }, delta) => {
     const cam = camera as THREE.PerspectiveCamera;
-    const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const tan = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
     const far = Math.max(1.4 / tan, 1.2 / (tan * (size.width / size.height)));
-    // zoomed: just inside the glass, above the people, looking at the logo through the snowfall
-    GOAL.set(0, zoom ? 0.5 : 0.2, zoom ? 0.68 : far);
-    AIM.set(0, zoom ? 0.0 : 0, zoom ? -0.3 : 0);
+    // zoomed: right up against the glass, wide lens: the logo arches over the people with snow falling between
+    GOAL.set(0, zoom ? 0.3 : 0.2, zoom ? 1.45 : far);
+    AIM.set(0, zoom ? 0.12 : 0, 0);
     const k = 1 - Math.exp(-(zoom ? 2.2 : 3) * delta);
+    cam.fov = THREE.MathUtils.lerp(cam.fov, zoom ? 55 : BASE_FOV, k);
+    cam.updateProjectionMatrix();
     cam.position.lerp(GOAL, k);
     LOOK.lerp(AIM, k);
     cam.lookAt(LOOK);
@@ -229,8 +232,10 @@ export default function SnowGlobe(props: Props) {
 }
 
 function Scene(props: Props & { onReady: () => void }) {
+  // resize: measure the layout size, not the slid/scaled box (the parent is transformed while the agenda list is
+  // open), and don't re-measure on scroll, or scrolling the list would stretch the canvas and push the globe aside
   return (
-    <Canvas dpr={[1, 2]} camera={{ fov: 32 }} style={{ touchAction: "none" }}>
+    <Canvas dpr={[1, 2]} camera={{ fov: BASE_FOV }} style={{ touchAction: "none" }} resize={{ offsetSize: true, scroll: false }}>
       <Rig zoom={props.zoom} />
       <ambientLight intensity={0.7} />
       <directionalLight position={[3, 5, 4]} intensity={2.2} />

@@ -1,16 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const gip = localFont({
+  variable: "--font-gip",
+  src: [
+    { path: "./fonts/GIP-Light.otf", weight: "300" },
+    { path: "./fonts/GIP-Regular.otf", weight: "400" },
+    { path: "./fonts/GIP-Medium.otf", weight: "500" },
+  ],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Display font for titles. Demo cut has only A–Z/a–z; digits and punctuation fall back to GIP.
+const moglan = localFont({ variable: "--font-moglan", src: "./fonts/Moglan_DEMO.ttf" });
 
 export const metadata: Metadata = {
   title: "New Year 2027",
@@ -20,15 +22,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0b1020",
+  themeColor: "#4d6bd6",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`${gip.variable} ${moglan.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
