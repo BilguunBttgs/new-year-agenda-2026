@@ -4,13 +4,140 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { ContactShadows, Environment, Lightformer, useGLTF, useProgress } from "@react-three/drei";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { AGENDA } from "@/lib/agenda";
 
 const MODEL = "/models/snow-globe.glb";
+// Agenda scenes: alternative figures (public/models/scene-<name>.glb) shown instead of the default people
+const SCENES = [...new Set(AGENDA.flatMap((a) => (a.scene ? [a.scene] : [])))];
+const sceneUrl = (name: string) => `/models/scene-${name}.glb`;
+const POP_S = 0.6; // seconds for newly shown figures to pop up
 const GROUND = -0.5; // snow surface (matches blender/snow_globe.py)
 const RADIUS = 0.9; // flakes stay inside the glass
 const FLAKES = 450;
 
-type Props = { shake: number; onShake: () => void; zoom: boolean }; // zoom: camera inside the globe, input locked
+// zoom: camera inside the globe, input locked. scene: which agenda scene's figures to show (none = default people)
+type Props = { shake: number; onShake: () => void; zoom: boolean; scene?: string };
+
+type Figure = { o: THREE.Object3D; y: number; rx: number; ry: number; s: number };
+
+/** Figures (nodes named *Person*) under root, remembering their rest pose so animation can add on top of it. */
+function figures(root: THREE.Object3D): Figure[] {
+  return root.children
+    .filter((o) => o.name.includes("Person"))
+    .map((o) => ({ o, y: o.position.y, rx: o.rotation.x, ry: o.rotation.y, s: o.scale.x }));
+}
+
+const easeOutBack = (k: number) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
+
+/**
+ * One set of figures: the default people (own=false, they live in the globe model) or an agenda scene
+ * (own=true, renders its model). Pops in with a bounce when it becomes active, hops when the globe is shaken;
+ * scene figures also keep working (a slow chop/dig rock).
+ */
+function Figures({ root, active, own, energy }: { root: THREE.Object3D; active: boolean; own: boolean; energy: { current: number } }) {
+  const figs = useRef<Figure[]>([]);
+  const holder = useRef<THREE.Object3D | null>(null);
+  const popAt = useRef<number | null>(null);
+  useEffect(() => {
+    figs.current = figures(root);
+    holder.current = own ? root : null;
+  }, [root, own]);
+  useEffect(() => {
+    popAt.current = null; // restart the pop whenever this set is switched on
+  }, [active]);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime, e = energy.current;
+    if (active && popAt.current === null) popAt.current = t;
+    const k = active ? easeOutBack(Math.min(1, (t - (popAt.current ?? t)) / POP_S)) : 0;
+    if (holder.current) holder.current.visible = active;
+    figs.current.forEach(({ o, y, rx, ry, s }, i) => {
+      o.visible = k > 0.001;
+      o.scale.setScalar(s * Math.max(k, 0.001));
+      const dancing = o.name.includes("Dance"); // dancers bounce to the beat and twist; everyone else rocks
+      o.position.y = y + Math.abs(Math.sin(t * 11 + i * 1.3)) * 0.07 * e + (dancing ? Math.abs(Math.sin(t * 5 + i * 0.9)) * 0.018 : 0);
+      o.rotation.y = ry + Math.sin(t * 9 + i) * 0.6 * e + (dancing ? Math.sin(t * 2.5 + i) * 0.4 : 0);
+      if (own) o.rotation.x = rx + Math.sin(t * 5 + i * 1.7) * (dancing ? 0.02 : 0.06);
+    });
+  });
+  return own ? <primitive object={root} /> : null;
+}
+
+/** "Pinecone Wrapped '26" title card for the big screen. Fonts are the page's next/font families (gip, moglan). */
+async function paintWrapped() {
+  await Promise.all([document.fonts.load("120px moglan"), document.fonts.load("500 60px gip")]).catch(() => {});
+  const W = 1024, H = 552; // same aspect as the screen in the model
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const g = c.getContext("2d")!;
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#26185f");
+  bg.addColorStop(0.55, "#6b3fd6");
+  bg.addColorStop(1, "#e2569b");
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  for (const [x, y, r, a] of [[180, 120, 220, 0.18], [860, 430, 260, 0.16], [640, 80, 120, 0.12]]) {
+    const glow = g.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, `rgba(255,255,255,${a})`);
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, W, H);
+  }
+  g.fillStyle = "#f5eedc";
+  g.textAlign = "center";
+  g.letterSpacing = "18px";
+  g.font = "500 40px gip, sans-serif";
+  g.fillText("PINECONE", W / 2 + 9, 150);
+  g.letterSpacing = "0px";
+  g.font = "150px moglan, serif"; // Moglan has no digits/apostrophe, so "'26" is set in GIP beside it
+  const word = "Wrapped", tail = " ’26";
+  const ww = g.measureText(word).width;
+  g.font = "500 110px gip, sans-serif";
+  const tw = g.measureText(tail).width;
+  const x0 = W / 2 - (ww + tw) / 2;
+  g.textAlign = "left";
+  g.font = "150px moglan, serif";
+  g.fillText(word, x0, 330);
+  g.font = "500 110px gip, sans-serif";
+  g.fillText(tail, x0 + ww, 330);
+  g.fillStyle = "rgba(245,238,220,0.85)"; // little equaliser bars, a "your year in review" feel
+  [0.4, 0.75, 0.55, 1, 0.65, 0.85, 0.45].forEach((h, i) => g.fillRect(W / 2 - 105 + i * 32, 470 - h * 70, 18, h * 70));
+  const tex = new THREE.CanvasTexture(c);
+  tex.flipY = false; // glTF UVs have v=0 at the top
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+const SCREENS: Record<string, () => Promise<THREE.Texture>> = { Wrapped_Screen: paintWrapped };
+
+/**
+ * Give any screen meshes in a scene their painted picture (unlit, so it glows like a display).
+ * UVs are rebuilt from the flat quad's extent (x → u, y → v, top = 0) because the model optimizer strips
+ * texture coordinates from untextured meshes.
+ */
+function paintScreens(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const paint = SCREENS[o.name];
+    if (!paint || !(o instanceof THREE.Mesh)) return;
+    const geo = o.geometry as THREE.BufferGeometry;
+    geo.computeBoundingBox();
+    const { min, max } = geo.boundingBox!;
+    const pos = geo.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = (pos.getX(i) - min.x) / (max.x - min.x);
+      uv[i * 2 + 1] = 1 - (pos.getY(i) - min.y) / (max.y - min.y);
+    }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    paint().then((map) => (o.material = new THREE.MeshBasicMaterial({ map, toneMapped: false })));
+  });
+}
+
+function SceneFigures({ name, active, energy }: { name: string; active: boolean; energy: { current: number } }) {
+  const { scene } = useGLTF(sceneUrl(name));
+  useEffect(() => paintScreens(scene), [scene]);
+  return <Figures root={scene} active={active} own energy={energy} />;
+}
 
 /** One-time tweaks to the loaded GLB; returns the nodes animated on shake. */
 function setup(scene: THREE.Object3D) {
@@ -22,10 +149,7 @@ function setup(scene: THREE.Object3D) {
   scene.getObjectByName("Snowflake")!.visible = false;
   const logo = scene.getObjectByName("Logo") as THREE.Mesh;
   (logo.material as THREE.MeshStandardMaterial).envMapIntensity = 0.35; // keep it black, not grey
-  const people = scene.children
-    .filter((o) => o.name.startsWith("Person_"))
-    .map((o) => ({ o, y: o.position.y, ry: o.rotation.y }));
-  return { logo, logoZ: logo.rotation.z, people };
+  return { logo, logoZ: logo.rotation.z };
 }
 
 // Snow simulation state. ponytail: module-level, so one globe per page; move into a ref if you ever render two.
@@ -56,7 +180,7 @@ const MAX_OFFSET = { x: 0.6, y: 0.45 }; // how far the globe can be dragged or s
 const PHONE_PUSH = 0.03; // globe velocity (units/s) added per m/s² of phone acceleration, per motion event
 const SHAKE_KICK = 2.6; // velocity kick on every shake, so taps and phone shakes visibly throw the globe
 
-function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void }) {
+function Globe({ shake, onShake, zoom, scene: sceneName, onReady }: Props & { onReady: () => void }) {
   const { scene } = useGLTF(MODEL);
   const { camera, size } = useThree();
   const group = useRef<THREE.Group>(null!);
@@ -139,7 +263,7 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
 
   useFrame((state, delta) => {
     if (!parts.current) return;
-    const { logo, logoZ, people } = parts.current;
+    const { logo, logoZ } = parts.current;
     const dt = Math.min(delta, 1 / 30);
     const t = state.clock.elapsedTime;
 
@@ -163,10 +287,6 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
     group.current.position.set(pos.current.x + Math.sin(t * 27) * 0.08 * e, 0.15 + pos.current.y, 0);
     group.current.rotation.z = THREE.MathUtils.clamp(-vel.current.x * 0.08, -0.35, 0.35) + Math.sin(t * 22) * 0.1 * e;
     logo.rotation.z = logoZ + Math.sin(t * 14) * 0.07 * e;
-    people.forEach(({ o, y, ry }, i) => {
-      o.position.y = y + Math.abs(Math.sin(t * 11 + i * 1.3)) * 0.07 * e;
-      o.rotation.y = ry + Math.sin(t * 9 + i) * 0.6 * e;
-    });
 
     // snow: slow gravity + water drag + inertia (lags behind the globe's movement),
     // rests on the snow, bounces off the glass
@@ -206,6 +326,8 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
     <group ref={group} position={[0, 0.15, 0]} onPointerDown={grab} onClick={tap}
       onPointerOver={() => (document.body.style.cursor = "grab")} onPointerOut={() => (document.body.style.cursor = "")}>
       <primitive object={scene} />
+      <Figures root={scene} active={!sceneName} own={false} energy={energy} />
+      {SCENES.map((n) => <SceneFigures key={n} name={n} active={sceneName === n} energy={energy} />)}
       <instancedMesh ref={snow} args={[flakeGeometry, undefined, FLAKES]} frustumCulled={false}>
         <meshStandardMaterial color="white" emissive="white" emissiveIntensity={0.4} />
       </instancedMesh>
@@ -290,3 +412,4 @@ function Scene(props: Props & { onReady: () => void }) {
 }
 
 useGLTF.preload(MODEL);
+SCENES.forEach((n) => useGLTF.preload(sceneUrl(n)));

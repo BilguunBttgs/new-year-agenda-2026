@@ -42,3 +42,6 @@ next-env.d.ts
 
 # blender autosave backups
 *.blend1
+
+# intermediate Blender exports (npm run model compresses them into public/models)
+blender/out/

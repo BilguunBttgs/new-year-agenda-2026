@@ -129,7 +129,7 @@ export default function Home() {
       {/* globe: slides left on desktop to make room for the list, fades back on phones where the list covers it */}
       <div className={`relative min-h-0 flex-1 transition-[opacity,translate,scale] [will-change:translate,scale,opacity] duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)] [mask-image:linear-gradient(transparent,black_10%,black_88%,transparent)] ${
         showAll ? "pointer-events-none max-lg:scale-90 max-lg:opacity-0 lg:-translate-x-[21vw] lg:scale-[1.15]" : ""}`}>
-        <SnowGlobe shake={shake} onShake={doShake} zoom={revealing} />
+        <SnowGlobe shake={shake} onShake={doShake} zoom={revealing} scene={AGENDA[index].scene} />
       </div>
 
       <div className={`relative pb-2 text-center transition-opacity duration-500 ${hide ? "opacity-0" : ""}`}>
