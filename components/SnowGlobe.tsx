@@ -52,7 +52,9 @@ function kickFlakes() {
 const m = new THREE.Matrix4();
 
 const SHAKE_SPEED = 3.5; // globe speed (world units/s) that counts as a shake
-const MAX_OFFSET = { x: 0.6, y: 0.45 }; // how far the globe can be dragged
+const MAX_OFFSET = { x: 0.6, y: 0.45 }; // how far the globe can be dragged or shaken off-centre
+const PHONE_PUSH = 0.03; // globe velocity (units/s) added per m/s² of phone acceleration, per motion event
+const SHAKE_KICK = 2.6; // velocity kick on every shake, so taps and phone shakes visibly throw the globe
 
 function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void }) {
   const { scene } = useGLTF(MODEL);
@@ -65,6 +67,30 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
   const pos = useRef(new THREE.Vector2());
   const vel = useRef(new THREE.Vector2());
   const held = useRef(false);
+  const push = useRef(new THREE.Vector2()); // phone motion collected between frames
+  const locked = useRef(zoom);
+  useEffect(() => {
+    locked.current = zoom;
+  }, [zoom]);
+
+  // Phone motion moves the globe for real: the globe lags behind the phone (inertia) and springs back.
+  // accelerationIncludingGravity is used with a high-pass filter because plain `acceleration` is null on some phones.
+  useEffect(() => {
+    const gravity = new THREE.Vector3();
+    let primed = false;
+    const onMotion = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null || a.y == null) return;
+      if (!primed) {
+        gravity.set(a.x, a.y, a.z ?? 0);
+        primed = true;
+      }
+      gravity.lerp(new THREE.Vector3(a.x, a.y, a.z ?? 0), 0.1);
+      if (!locked.current && !held.current) push.current.add(new THREE.Vector2(a.x - gravity.x, a.y - gravity.y));
+    };
+    window.addEventListener("devicemotion", onMotion);
+    return () => window.removeEventListener("devicemotion", onMotion);
+  }, []);
 
   const parts = useRef<ReturnType<typeof setup>>(null);
   // the compressed GLB stores quantized vertices with the scale on the node, so bake that scale in
@@ -81,6 +107,9 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
     if (!shake) return;
     energy.current = 1;
     kickFlakes();
+    const angle = Math.random() * Math.PI * 2;
+    vel.current.x += Math.cos(angle) * SHAKE_KICK;
+    vel.current.y += Math.abs(Math.sin(angle)) * SHAKE_KICK * 0.6; // mostly sideways, a little hop up
   }, [shake]);
 
   const grab = (e: ThreeEvent<PointerEvent>) => {
@@ -117,16 +146,22 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
     const [stiff, damp] = held.current ? [260, 24] : [110, 10];
     const ax = stiff * (target.current.x - pos.current.x) - damp * vel.current.x;
     const ay = stiff * (target.current.y - pos.current.y) - damp * vel.current.y;
-    vel.current.x += ax * dt;
-    vel.current.y += ay * dt;
+    // phone shake: device x = screen right, y = screen up; the globe is thrown the opposite way (inertia)
+    vel.current.x += ax * dt - push.current.x * PHONE_PUSH;
+    vel.current.y += ay * dt - push.current.y * PHONE_PUSH;
+    push.current.set(0, 0);
     pos.current.addScaledVector(vel.current, dt);
+    pos.current.set(
+      THREE.MathUtils.clamp(pos.current.x, -MAX_OFFSET.x, MAX_OFFSET.x),
+      THREE.MathUtils.clamp(pos.current.y, -MAX_OFFSET.y, MAX_OFFSET.y),
+    );
     if (!zoom && vel.current.length() > SHAKE_SPEED) onShake(); // fast drag, flick or release bounce (parent rate-limits)
     energy.current = Math.max(energy.current * Math.exp(-1.4 * dt), Math.min(1, vel.current.length() * 0.3));
     const e = energy.current;
 
-    group.current.position.set(pos.current.x + Math.sin(t * 27) * 0.05 * e, 0.15 + pos.current.y, 0);
-    group.current.rotation.z = -vel.current.x * 0.05 + Math.sin(t * 22) * 0.06 * e;
-    logo.rotation.z = logoZ + Math.sin(t * 14) * 0.05 * e;
+    group.current.position.set(pos.current.x + Math.sin(t * 27) * 0.08 * e, 0.15 + pos.current.y, 0);
+    group.current.rotation.z = THREE.MathUtils.clamp(-vel.current.x * 0.08, -0.35, 0.35) + Math.sin(t * 22) * 0.1 * e;
+    logo.rotation.z = logoZ + Math.sin(t * 14) * 0.07 * e;
     people.forEach(({ o, y, ry }, i) => {
       o.position.y = y + Math.abs(Math.sin(t * 11 + i * 1.3)) * 0.07 * e;
       o.rotation.y = ry + Math.sin(t * 9 + i) * 0.6 * e;
