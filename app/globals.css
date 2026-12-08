@@ -26,3 +26,25 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .rise, .pulse-soft { animation: none; }
 }
+
+/* agenda reveal: backdrop fades in while the camera zooms, then the card pops and its lines rise one by one */
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+.fade-in { animation: fade-in 0.8s ease both; }
+
+@keyframes pop {
+  from { opacity: 0; transform: translateY(28px) scale(0.88); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.reveal-card { animation: pop 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.9s both; }
+.reveal-card > * { animation: rise 0.5s ease both; }
+.reveal-card > :nth-child(1) { animation-delay: 1.2s; }
+.reveal-card > :nth-child(2) { animation-delay: 1.35s; }
+.reveal-card > :nth-child(3) { animation-delay: 1.5s; }
+.reveal-card > :nth-child(4) { animation-delay: 1.65s; }
+.reveal-card > :nth-child(5) { animation-delay: 1.9s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in, .reveal-card, .reveal-card > * { animation: none; }
+}

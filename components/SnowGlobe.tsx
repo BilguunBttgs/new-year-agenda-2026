@@ -1,8 +1,8 @@
 "use client";
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { ContactShadows, Environment, Lightformer, PresentationControls, useGLTF } from "@react-three/drei";
-import { useEffect, useRef } from "react";
+import { ContactShadows, Environment, Lightformer, useGLTF, useProgress } from "@react-three/drei";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 const MODEL = "/models/snow-globe.glb";
@@ -10,7 +10,7 @@ const GROUND = -0.5; // snow surface (matches blender/snow_globe.py)
 const RADIUS = 0.9; // flakes stay inside the glass
 const FLAKES = 450;
 
-type Props = { shake: number; onTap: () => void };
+type Props = { shake: number; onShake: () => void; zoom: boolean }; // zoom: camera inside the globe, input locked
 
 /** One-time tweaks to the loaded GLB; returns the nodes animated on shake. */
 function setup(scene: THREE.Object3D) {
@@ -51,17 +51,31 @@ function kickFlakes() {
 }
 const m = new THREE.Matrix4();
 
-function Globe({ shake, onTap }: Props) {
+const SHAKE_SPEED = 3.5; // globe speed (world units/s) that counts as a shake
+const MAX_OFFSET = { x: 0.6, y: 0.45 }; // how far the globe can be dragged
+
+function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void }) {
   const { scene } = useGLTF(MODEL);
+  const { camera, size } = useThree();
   const group = useRef<THREE.Group>(null!);
   const snow = useRef<THREE.InstancedMesh>(null!);
   const energy = useRef(0.5);
+  // drag: the globe springs toward `target` (pointer while held, centre when released)
+  const target = useRef(new THREE.Vector2());
+  const pos = useRef(new THREE.Vector2());
+  const vel = useRef(new THREE.Vector2());
+  const held = useRef(false);
 
   const parts = useRef<ReturnType<typeof setup>>(null);
-  const flakeGeometry = (scene.getObjectByName("Snowflake") as THREE.Mesh).geometry;
+  // the compressed GLB stores quantized vertices with the scale on the node, so bake that scale in
+  const flakeGeometry = useMemo(() => {
+    const flake = scene.getObjectByName("Snowflake") as THREE.Mesh;
+    return flake.geometry.clone().applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(), flake.quaternion, flake.scale));
+  }, [scene]);
   useEffect(() => {
     parts.current = setup(scene);
-  }, [scene]);
+    onReady(); // runs once the model is decoded and mounted
+  }, [scene, onReady]);
 
   useEffect(() => {
     if (!shake) return;
@@ -69,29 +83,67 @@ function Globe({ shake, onTap }: Props) {
     kickFlakes();
   }, [shake]);
 
+  const grab = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    if (zoom) return;
+    const cam = camera as THREE.PerspectiveCamera;
+    const k = (2 * cam.position.z * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / size.height; // world per px
+    const [sx, sy, ox, oy] = [e.clientX, e.clientY, target.current.x, target.current.y];
+    held.current = true;
+    const move = (ev: PointerEvent) =>
+      target.current.set(
+        THREE.MathUtils.clamp(ox + (ev.clientX - sx) * k, -MAX_OFFSET.x, MAX_OFFSET.x),
+        THREE.MathUtils.clamp(oy - (ev.clientY - sy) * k, -MAX_OFFSET.y, MAX_OFFSET.y),
+      );
+    const release = () => {
+      held.current = false;
+      target.current.set(0, 0);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+  };
+
   useFrame((state, delta) => {
     if (!parts.current) return;
     const { logo, logoZ, people } = parts.current;
     const dt = Math.min(delta, 1 / 30);
     const t = state.clock.elapsedTime;
-    const e = (energy.current *= Math.exp(-1.4 * dt));
 
-    group.current.rotation.z = Math.sin(t * 22) * 0.08 * e;
-    group.current.position.x = Math.sin(t * 27) * 0.05 * e;
+    // spring the globe toward the target; tight while held, bouncy when let go
+    const [stiff, damp] = held.current ? [260, 24] : [110, 10];
+    const ax = stiff * (target.current.x - pos.current.x) - damp * vel.current.x;
+    const ay = stiff * (target.current.y - pos.current.y) - damp * vel.current.y;
+    vel.current.x += ax * dt;
+    vel.current.y += ay * dt;
+    pos.current.addScaledVector(vel.current, dt);
+    if (!zoom && vel.current.length() > SHAKE_SPEED) onShake(); // fast drag, flick or release bounce (parent rate-limits)
+    energy.current = Math.max(energy.current * Math.exp(-1.4 * dt), Math.min(1, vel.current.length() * 0.3));
+    const e = energy.current;
+
+    group.current.position.set(pos.current.x + Math.sin(t * 27) * 0.05 * e, 0.15 + pos.current.y, 0);
+    group.current.rotation.z = -vel.current.x * 0.05 + Math.sin(t * 22) * 0.06 * e;
     logo.rotation.z = logoZ + Math.sin(t * 14) * 0.05 * e;
     people.forEach(({ o, y, ry }, i) => {
       o.position.y = y + Math.abs(Math.sin(t * 11 + i * 1.3)) * 0.07 * e;
       o.rotation.y = ry + Math.sin(t * 9 + i) * 0.6 * e;
     });
 
-    // snow: slow gravity + water drag, rests on the snow, bounces off the glass
+    // snow: slow gravity + water drag + inertia (lags behind the globe's movement),
+    // rests on the snow, bounces off the glass
     const { p, v, s } = FLAKE_STATE;
     const drag = Math.exp(-1.3 * dt);
+    const ix = -ax * 0.15 * dt, iy = -ay * 0.15 * dt;
+    const lift = Math.hypot(ix, iy) > 0.02; // a hard jolt kicks settled flakes up
     for (let i = 0; i < FLAKES; i++) {
       const j = i * 3;
-      v[j] = (v[j] + Math.sin(t * 0.7 + i) * 0.03 * dt) * drag;
-      v[j + 1] = (v[j + 1] - 0.25 * dt) * drag;
-      v[j + 2] = (v[j + 2] + Math.cos(t * 0.6 + i) * 0.03 * dt) * drag;
+      const rest = p[j + 1] <= GROUND + 0.011;
+      v[j] = (v[j] + ix + Math.sin(t * 0.7 + i) * 0.03 * dt) * drag;
+      v[j + 1] = (v[j + 1] + iy - 0.25 * dt + (rest && lift ? Math.random() * 0.8 : 0)) * drag;
+      v[j + 2] = (v[j + 2] + Math.cos(t * 0.6 + i) * 0.03 * dt + (rest && lift ? (Math.random() - 0.5) * 0.6 : 0)) * drag;
       let x = p[j] + v[j] * dt, y = p[j + 1] + v[j + 1] * dt, z = p[j + 2] + v[j + 2] * dt;
       if (y < GROUND + 0.01) {
         y = GROUND + 0.01;
@@ -111,11 +163,12 @@ function Globe({ shake, onTap }: Props) {
 
   const tap = (ev: ThreeEvent<MouseEvent>) => {
     ev.stopPropagation();
-    if (ev.delta < 8) onTap(); // ignore drags
+    if (!zoom && ev.delta < 8) onShake(); // a plain tap/click shakes too; drags are handled by grab
   };
 
   return (
-    <group ref={group} position={[0, 0.15, 0]} onClick={tap}>
+    <group ref={group} position={[0, 0.15, 0]} onPointerDown={grab} onClick={tap}
+      onPointerOver={() => (document.body.style.cursor = "grab")} onPointerOut={() => (document.body.style.cursor = "")}>
       <primitive object={scene} />
       <instancedMesh ref={snow} args={[flakeGeometry, undefined, FLAKES]} frustumCulled={false}>
         <meshStandardMaterial color="white" emissive="white" emissiveIntensity={0.4} />
@@ -124,22 +177,61 @@ function Globe({ shake, onTap }: Props) {
   );
 }
 
-/** Pull the camera back on narrow (portrait) screens so the whole globe fits. */
-function Fit() {
-  const { camera, size } = useThree();
-  useEffect(() => {
+const GOAL = new THREE.Vector3();
+const AIM = new THREE.Vector3();
+const LOOK = new THREE.Vector3();
+
+/** Frames the whole globe (pulled back on portrait screens), or glides inside it when zoomed. */
+function Rig({ zoom }: { zoom: boolean }) {
+  useFrame(({ camera, size }, delta) => {
     const cam = camera as THREE.PerspectiveCamera;
     const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-    cam.position.set(0, 0.2, Math.max(1.4 / tan, 1.2 / (tan * (size.width / size.height))));
-    cam.lookAt(0, 0, 0);
-  }, [camera, size]);
+    const far = Math.max(1.4 / tan, 1.2 / (tan * (size.width / size.height)));
+    // zoomed: just inside the glass, above the people, looking at the logo through the snowfall
+    GOAL.set(0, zoom ? 0.5 : 0.2, zoom ? 0.68 : far);
+    AIM.set(0, zoom ? 0.0 : 0, zoom ? -0.3 : 0);
+    const k = 1 - Math.exp(-(zoom ? 2.2 : 3) * delta);
+    cam.position.lerp(GOAL, k);
+    LOOK.lerp(AIM, k);
+    cam.lookAt(LOOK);
+  });
   return null;
 }
 
+/** Spinning snowflake with download percentage (page.tsx shows a plain one while this code loads). */
+function GlobeLoader({ progress }: { progress: number }) {
+  return (
+    <div role="status" className="absolute inset-0 grid place-items-center">
+      <div className="flex flex-col items-center gap-2 text-white/90">
+        <span className="text-5xl motion-safe:animate-spin [animation-duration:2.5s]">❄</span>
+        <span className="text-sm font-medium">
+          Loading… {Math.round(progress)}%
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Loader() {
+  const { progress } = useProgress();
+  return <GlobeLoader progress={Math.min(progress, 99)} />; // 100% = downloaded, not yet decoded/drawn
+}
+
 export default function SnowGlobe(props: Props) {
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []); // stable, so setup() runs once
+  return (
+    <div className="relative size-full">
+      {!ready && <Loader />}
+      <Scene {...props} onReady={onReady} />
+    </div>
+  );
+}
+
+function Scene(props: Props & { onReady: () => void }) {
   return (
     <Canvas dpr={[1, 2]} camera={{ fov: 32 }} style={{ touchAction: "none" }}>
-      <Fit />
+      <Rig zoom={props.zoom} />
       <ambientLight intensity={0.7} />
       <directionalLight position={[3, 5, 4]} intensity={2.2} />
       <Environment resolution={256}>
@@ -150,9 +242,7 @@ export default function SnowGlobe(props: Props) {
         <Lightformer intensity={1.5} color="#fff4e0" position={[0, 0, 6]} scale={[12, 6, 1]} />
         <Lightformer intensity={1.2} color="#c9c4ff" position={[0, 0, -6]} scale={[12, 6, 1]} />
       </Environment>
-      <PresentationControls global={false} cursor snap polar={[-0.15, 0.25]} azimuth={[-0.7, 0.7]}>
-        <Globe {...props} />
-      </PresentationControls>
+      <Globe {...props} />
       <ContactShadows position={[0, -1.17, 0]} opacity={0.35} scale={4} blur={2.5} far={1.5} />
     </Canvas>
   );

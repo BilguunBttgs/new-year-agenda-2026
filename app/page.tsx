@@ -5,9 +5,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AGENDA } from "@/lib/agenda";
 import { setMuted, startMusic } from "@/lib/music";
 
-const SnowGlobe = dynamic(() => import("@/components/SnowGlobe"), { ssr: false });
+const SnowGlobe = dynamic(() => import("@/components/SnowGlobe"), {
+  ssr: false,
+  loading: () => (
+    <div role="status" className="grid size-full place-items-center text-white/90">
+      <span className="text-5xl motion-safe:animate-spin [animation-duration:2.5s]">❄</span>
+    </div>
+  ),
+});
 
 const SHAKE_COOLDOWN = 1500; // ms between reveals
+const REVEAL_DELAY = 700; // ms of snow flurry before zooming in
 const SHAKE_THRESHOLD = 14; // m/s² jump in acceleration that counts as a shake
 
 type MotionPermission = { requestPermission?: () => Promise<string> };
@@ -17,16 +25,33 @@ export default function Home() {
   const [shake, setShake] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const [muted, setMute] = useState(false);
+  const [revealing, setRevealing] = useState(false);
   const lastShake = useRef(0);
   const started = useRef(false);
+  const busy = useRef(false); // true from the reveal-triggering shake until the card is closed
+  const indexRef = useRef(0);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
 
   const doShake = useCallback(() => {
     const now = Date.now();
-    if (now - lastShake.current < SHAKE_COOLDOWN) return;
+    if (busy.current || now - lastShake.current < SHAKE_COOLDOWN) return;
     lastShake.current = now;
     setShake((s) => s + 1);
-    setTimeout(() => setIndex((i) => Math.min(i + 1, AGENDA.length - 1)), 900);
+    if (indexRef.current >= AGENDA.length - 1) return; // nothing left to reveal: just snow
+    busy.current = true;
+    setTimeout(() => {
+      setIndex((i) => i + 1);
+      setRevealing(true);
+    }, REVEAL_DELAY);
   }, []);
+
+  const closeReveal = () => {
+    setRevealing(false);
+    lastShake.current = Date.now(); // a stray shake right after closing doesn't skip ahead
+    setTimeout(() => (busy.current = false), 800); // wait for the zoom-out
+  };
 
   // Phone shake detection
   useEffect(() => {
@@ -71,24 +96,53 @@ export default function Home() {
         </RoundButton>
       </header>
 
-      <section key={index} className="rise px-6 pt-6 text-center" aria-live="polite">
-        <p className="text-sm font-medium tracking-widest text-white/70">{item.time}</p>
-        <h1 className="mt-1 text-3xl font-bold drop-shadow-sm">{item.title}</h1>
-        <p className="mx-auto mt-2 max-w-xs text-white/85">{item.text}</p>
-      </section>
-
-      <div className="min-h-0 flex-1">
-        <SnowGlobe shake={shake} onTap={doShake} />
+      <div className={`transition-opacity duration-500 ${revealing ? "opacity-0" : ""}`}>
+        <section key={index} className="rise px-6 pt-6 text-center">
+          <p className="text-sm font-medium tracking-widest text-white/70">{item.time}</p>
+          <h1 className="mt-1 text-3xl font-bold drop-shadow-sm">{item.title}</h1>
+          <p className="mx-auto mt-2 max-w-xs text-white/85">{item.text}</p>
+        </section>
       </div>
 
-      <p className="pulse-soft pb-2 text-center font-semibold text-white/90">
-        {last ? "Happy New Year! ✨" : "Shake the Snow Globe…"}
-      </p>
+      <div className="min-h-0 flex-1 [mask-image:linear-gradient(transparent,black_10%,black_88%,transparent)]">
+        <SnowGlobe shake={shake} onShake={doShake} zoom={revealing} />
+      </div>
+
+      <div className={`pb-2 text-center transition-opacity duration-500 ${revealing ? "opacity-0" : ""}`}>
+        <p className="pulse-soft font-semibold text-white/90">
+          {last ? "Happy New Year! ✨" : "Shake the Snow Globe…"}
+        </p>
+        {!last && <p className="mt-0.5 text-xs text-white/60">Grab it and shake, or flick it with your finger</p>}
+      </div>
 
       <Progress index={index} onSelect={setIndex} />
 
+      {revealing && <Reveal index={index} onClose={closeReveal} />}
+
       {showAll && <AllAgenda index={index} onClose={() => setShowAll(false)} onSelect={setIndex} />}
     </main>
+  );
+}
+
+/** Shown while the camera is inside the globe; shaking is locked until "Continue". */
+function Reveal({ index, onClose }: { index: number; onClose: () => void }) {
+  const item = AGENDA[index];
+  return (
+    <div className="fade-in fixed inset-0 z-20 grid place-items-center bg-[radial-gradient(circle,transparent_25%,rgb(30_20_80/0.6)_85%)] px-6"
+      role="dialog" aria-modal="true" aria-labelledby="reveal-title">
+      <div className="reveal-card w-full max-w-sm rounded-3xl bg-white/15 p-7 text-center shadow-2xl ring-1 ring-white/30 backdrop-blur-xl">
+        <p className="text-xs font-semibold tracking-[0.3em] text-white/70 uppercase">
+          Next up · {index + 1}/{AGENDA.length}
+        </p>
+        <p className="mt-4 text-lg font-medium text-white/80">{item.time}</p>
+        <h2 id="reveal-title" className="mt-1 text-4xl font-bold drop-shadow">{item.title}</h2>
+        <p className="mt-3 text-white/90">{item.text}</p>
+        <button onClick={onClose} autoFocus
+          className="mt-7 w-full rounded-full bg-white py-3 font-semibold text-indigo-700 shadow-lg active:scale-95">
+          Continue
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -1,6 +1,7 @@
-"""Builds the snow globe and exports public/models/snow-globe.glb.
+"""Builds the snow globe and exports blender/snow-globe.raw.glb.
 
-Run:  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/snow_globe.py [-- preview.png]
+Run:  npm run model   (builds here, then compresses into public/models/snow-globe.glb)
+Preview render:  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/snow_globe.py -- preview.png
 
 Blender is Z-up; glTF/three.js is Y-up (Blender -Y = three.js +Z = toward the camera).
 Movable nodes for the web app: Logo, Person_1..6, Snowflake (template for instancing).
@@ -289,14 +290,15 @@ for i, (p, face, pose, stride) in enumerate(PEOPLE):
 
 # ---------- snowflake template (instanced and animated in three.js) ----------
 bm = bmesh.new()
-bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.008)
+bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.008)  # round enough to look soft up close (zoomed reveal)
+for f in bm.faces:
+    f.smooth = True
 flake = new_obj("Snowflake", bm, [M["white"]])
 flake.location = (0, 0, 0.7)
 
 # ---------- export ----------
-os.makedirs(os.path.join(ROOT, "public/models"), exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "blender/snow_globe.blend"))
-bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT, "public/models/snow-globe.glb"),
+bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT, "blender/snow-globe.raw.glb"),
                           export_format="GLB", export_apply=True)
 
 # ---------- optional preview render (flakes, floor, lights are preview-only) ----------
