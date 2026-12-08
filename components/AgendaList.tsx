@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type CSSProperties } from "react";
-import { AGENDA } from "@/lib/agenda";
+import { AGENDA, EVENT } from "@/lib/agenda";
 
 type Props = { open: boolean; index: number; onSelect: (i: number) => void; onClose: () => void };
 
@@ -32,20 +32,25 @@ export default function AgendaList({ open, index, onSelect, onClose }: Props) {
         </div>
         <ol>
           {AGENDA.map((a, i) => (
-            <li key={a.title} style={{ "--i": i + 1 } as CSSProperties} aria-current={i === index ? "step" : undefined}>
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="text-xl font-medium leading-8">
+            <li key={a.title} className="pb-4" style={{ "--i": i + 1 } as CSSProperties} aria-current={i === index ? "step" : undefined}>
+              <div className="flex items-start justify-between gap-4">
+                <h3 className="text-xl font-medium leading-snug">
                   <button className="text-left hover:underline underline-offset-4" onClick={() => { onSelect(i); onClose(); }}>
                     {i === index && <span className="mr-2 text-[#f5eedc]">❄</span>}
                     {a.title}
                   </button>
                 </h3>
-                <span className="shrink-0 text-sm font-medium leading-8">{a.time}</span>
+                <span className="shrink-0 pt-1 text-sm font-medium text-white/80 tabular-nums">{a.time}</span>
               </div>
-              <p className="max-w-[90%] pb-5 text-[15px] leading-snug text-white/70">{a.text}</p>
+              {a.text && <p className="mt-1 max-w-[90%] text-[15px] leading-snug text-white/70">{a.text}</p>}
             </li>
           ))}
         </ol>
+        <footer className="agenda-foot pt-8 text-center" style={{ "--i": AGENDA.length + 1 } as CSSProperties}>
+          <span aria-hidden className="text-[#f5eedc]">✦</span>
+          <p className="mt-1 text-lg font-medium">{EVENT.date}</p>
+          <p className="text-sm text-white/70">{EVENT.venue}</p>
+        </footer>
       </div>
     </section>
   );

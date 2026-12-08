@@ -87,7 +87,7 @@ body {
   overscroll-behavior: contain;
   scrollbar-width: none;
   padding: max(88px, 12svh) 20px 140px;
-  mask-image: linear-gradient(black calc(100% - 140px), transparent);
+  mask-image: linear-gradient(transparent 0 64px, black 112px, black calc(100% - 140px), transparent); /* rows fade under the header buttons and at the bottom */
 }
 .agenda-inner::-webkit-scrollbar { display: none; }
 .agenda[data-open="true"] .agenda-inner { pointer-events: auto; }
@@ -96,14 +96,14 @@ body {
 }
 
 /* closed: rows sit 48px to the right, invisible; they leave fast, last row first */
-.agenda-head, .agenda li {
+.agenda-head, .agenda li, .agenda-foot {
   opacity: 0;
   transform: translateX(48px);
   transition: opacity 0.28s var(--ease-in), transform 0.28s var(--ease-in);
   transition-delay: calc((var(--n) - var(--i)) * 22ms);
 }
 /* open: they glide in one after another */
-.agenda[data-open="true"] :is(.agenda-head, li) {
+.agenda[data-open="true"] :is(.agenda-head, li, .agenda-foot) {
   opacity: 1;
   transform: none;
   transition-duration: 0.8s;
@@ -150,6 +150,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agenda-head, .agenda li { transition-duration: 0s !important; transform: none; }
+  .agenda-head, .agenda li, .agenda-foot { transition-duration: 0s !important; transform: none; }
   .agenda[data-open="true"] .ornament { animation: none; }
 }

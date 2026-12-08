@@ -107,6 +107,7 @@ function Globe({ shake, onShake, zoom, onReady }: Props & { onReady: () => void 
     if (!shake) return;
     energy.current = 1;
     kickFlakes();
+    if (held.current) return; // mid-drag the mouse/finger is already shaking it; a kick would yank it off the pointer
     const angle = Math.random() * Math.PI * 2;
     vel.current.x += Math.cos(angle) * SHAKE_KICK;
     vel.current.y += Math.abs(Math.sin(angle)) * SHAKE_KICK * 0.6; // mostly sideways, a little hop up

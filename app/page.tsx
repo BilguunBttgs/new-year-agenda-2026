@@ -162,7 +162,7 @@ function Reveal({ index, onClose }: { index: number; onClose: () => void }) {
         </p>
         <p className="mt-4 text-lg font-medium text-white/80">{item.time}</p>
         <h2 id="reveal-title" className="font-display mt-1 text-5xl drop-shadow">{item.title}</h2>
-        <p className="mt-3 text-white/90">{item.text}</p>
+        {item.text && <p className="mt-3 text-white/90">{item.text}</p>}
         <button onClick={onClose} autoFocus
           className="mt-7 w-full rounded-full bg-white py-3 font-medium text-indigo-700 shadow-lg active:scale-95">
           Continue

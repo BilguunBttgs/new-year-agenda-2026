@@ -1,11 +1,17 @@
-// Edit this list to change the evening's programme. One shake reveals the next item.
-export const AGENDA = [
-  { time: "18:00", title: "Welcome", text: "Grab a seat, say hi, and get ready for 2027!" },
-  { time: "18:15", title: "Year in review", text: "The best moments of 2026, together." },
-  { time: "18:45", title: "Awards", text: "Celebrating the stars of the year." },
-  { time: "19:15", title: "Mini games", text: "Team up and play quick New Year games." },
-  { time: "19:45", title: "Promises for 2027", text: "Write your promise for next year." },
-  { time: "20:15", title: "Dinner & music", text: "Food, music and good company." },
-  { time: "23:50", title: "Countdown", text: "10… 9… 8… get ready!" },
-  { time: "00:00", title: "Happy New Year!", text: "Here's to an amazing 2027." },
+// The evening's programme. One shake reveals the next item. `text` is an optional one-line description.
+export type AgendaItem = { time: string; title: string; text?: string };
+
+export const AGENDA: AgendaItem[] = [
+  { time: "17:00 – 18:00", title: "Welcome & Arrival" },
+  { time: "18:00 – 18:10", title: "Opening Remarks" },
+  { time: "18:10 – 18:40", title: "Icebreaker & Getting to Know Each Other" },
+  { time: "18:40 – 19:20", title: "Class Performances" },
+  { time: "19:20 – 19:50", title: "Dinner & Lucky Draw" },
+  { time: "19:50 – 20:00", title: "Pinecone Wrapped ’26" },
+  { time: "20:00 – 20:10", title: "Class Performance Awards" },
+  { time: "20:10 – 20:50", title: "Dately" },
+  { time: "20:50 – 21:00", title: "Artist Cili" },
+  { time: "21:00 – 21:40", title: "DJ Party" },
 ];
+
+export const EVENT = { date: "December 12, 17:00", venue: "Galleria UB, Third Floor · MG Steak House" };

@@ -112,8 +112,9 @@ export default function Progress({ index, onSelect }: { index: number; onSelect:
           </g>
         </g>
       </svg>
-      <p className="absolute text-sm font-medium whitespace-nowrap -translate-x-1/2 transition-opacity"
-        style={{ left: `${Math.min(86, Math.max(14, (head[0] / W) * 100))}%`, top: `${((head[1] + 20) / H) * 100}%`, opacity: moving ? 0.4 : 1 }}>
+      {/* anchored left at the start, centred mid-way, right at the end, so long names never run off screen */}
+      <p className="absolute text-sm font-medium whitespace-nowrap transition-opacity"
+        style={{ left: `${(head[0] / W) * 100}%`, top: `${((head[1] + 20) / H) * 100}%`, translate: `${-s * 100}% 0`, opacity: moving ? 0.4 : 1 }}>
         {AGENDA[index].title}
       </p>
     </nav>
