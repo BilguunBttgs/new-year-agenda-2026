@@ -1,0 +1,75 @@
+// Sound effects made with Web Audio (no files): a soft "poof" for the figure-swap puff, then a sparkly chime.
+const VOLUME = 1.0; // louder than the music so the swap is heard over it
+const CHIME = [1046.5, 1174.7, 1318.5, 1568, 1760, 2093, 2349.3, 2637]; // C6 pentatonic-ish, bright and festive
+
+let ctx: AudioContext | null = null;
+let out: GainNode;
+let noise: AudioBuffer;
+let muted = false;
+
+/** Call from a user gesture (browsers keep audio locked until one). Safe to call repeatedly. */
+export function unlockSfx() {
+  if (ctx) {
+    if (ctx.state === "suspended") ctx.resume();
+    return;
+  }
+  ctx = new AudioContext();
+  out = ctx.createGain();
+  out.gain.value = muted ? 0 : VOLUME;
+  out.connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+}
+
+export function setSfxMuted(m: boolean) {
+  muted = m;
+  if (ctx) out.gain.value = m ? 0 : VOLUME;
+}
+
+/** Envelope helper: quick attack to `peak`, exponential fade out over `len` seconds. */
+function env(g: GainNode, at: number, peak: number, len: number) {
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+}
+
+/** Puff of smoke (filtered noise sweeping down + a low thump), then sparkles twinkling as the figures pop up. */
+export function playPuff(sparkleDelay = 0.18) {
+  if (!ctx || ctx.state !== "running") return; // nothing until the user has tapped once
+  const t = ctx.currentTime;
+
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  const band = ctx.createBiquadFilter();
+  band.type = "bandpass";
+  band.Q.value = 0.8;
+  band.frequency.setValueAtTime(2200, t);
+  band.frequency.exponentialRampToValueAtTime(350, t + 0.35);
+  const ng = ctx.createGain();
+  env(ng, t, 0.55, 0.4);
+  src.connect(band).connect(ng).connect(out);
+  src.start(t);
+  src.stop(t + 0.45);
+
+  const thump = ctx.createOscillator();
+  thump.frequency.setValueAtTime(150, t);
+  thump.frequency.exponentialRampToValueAtTime(55, t + 0.18);
+  const tg = ctx.createGain();
+  env(tg, t, 0.35, 0.2);
+  thump.connect(tg).connect(out);
+  thump.start(t);
+  thump.stop(t + 0.22);
+
+  for (let i = 0; i < 6; i++) {
+    const at = t + sparkleDelay + i * 0.055 + Math.random() * 0.03;
+    const osc = ctx.createOscillator();
+    osc.type = i % 2 ? "sine" : "triangle";
+    osc.frequency.value = CHIME[Math.floor(Math.random() * CHIME.length)];
+    const g = ctx.createGain();
+    env(g, at, 0.09, 0.28);
+    osc.connect(g).connect(out);
+    osc.start(at);
+    osc.stop(at + 0.3);
+  }
+}

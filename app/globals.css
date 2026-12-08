@@ -31,13 +31,15 @@ body {
 @keyframes fade-in {
   from { opacity: 0; }
 }
-.fade-in { animation: fade-in 0.8s ease both; }
+/* fill "backwards" (not "both"): an animation still holding opacity/filter after it ends makes the element a
+   backdrop root, and the card's backdrop blur would then see only this overlay instead of the globe behind it */
+.fade-in { animation: fade-in 0.8s ease backwards; }
 
 @keyframes pop {
   from { opacity: 0; transform: translateY(28px) scale(0.88); filter: blur(8px); }
   to { opacity: 1; transform: none; filter: none; }
 }
-.reveal-card { animation: pop 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.9s both; }
+.reveal-card { animation: pop 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.9s backwards; }
 .reveal-card > * { animation: rise 0.5s ease both; }
 .reveal-card > :nth-child(1) { animation-delay: 1.2s; }
 .reveal-card > :nth-child(2) { animation-delay: 1.35s; }

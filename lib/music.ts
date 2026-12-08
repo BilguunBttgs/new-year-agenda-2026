@@ -1,6 +1,6 @@
 // 30-minute background track, streamed (not downloaded up front) and looped.
 const SRC = "/media/bg-music.m4a";
-const VOLUME = 0.6;
+const VOLUME = 0.35; // quiet background so speech and sound effects carry
 
 let audio: HTMLAudioElement | null = null;
 

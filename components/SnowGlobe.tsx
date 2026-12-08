@@ -2,15 +2,18 @@
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { ContactShadows, Environment, Lightformer, useGLTF, useProgress } from "@react-three/drei";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { AGENDA } from "@/lib/agenda";
+import { playPuff } from "@/lib/sfx";
 
 const MODEL = "/models/snow-globe.glb";
 // Agenda scenes: alternative figures (public/models/scene-<name>.glb) shown instead of the default people
 const SCENES = [...new Set(AGENDA.flatMap((a) => (a.scene ? [a.scene] : [])))];
 const sceneUrl = (name: string) => `/models/scene-${name}.glb`;
 const POP_S = 0.6; // seconds for newly shown figures to pop up
+const POP_DELAY = 0.18; // new figures wait a beat so they rise out of the puff
+const SHRINK_S = 0.25; // old figures shrink away inside the puff
 const GROUND = -0.5; // snow surface (matches blender/snow_globe.py)
 const RADIUS = 0.9; // flakes stay inside the glass
 const FLAKES = 450;
@@ -29,6 +32,91 @@ function figures(root: THREE.Object3D): Figure[] {
 
 const easeOutBack = (k: number) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
 
+// Puff-and-sparkle bursts played when figures swap. ponytail: module-level pool like FLAKE_STATE, one globe per page.
+const PUFFS = 240, SPARKS = 320;
+const pool = (n: number) => ({
+  p: new Float32Array(n * 3), v: new Float32Array(n * 3), t0: new Float32Array(n).fill(-99),
+  life: new Float32Array(n).fill(1), size: new Float32Array(n), next: 0,
+});
+const FX = { puff: pool(PUFFS), spark: pool(SPARKS) };
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** A cloud of puffs around a figure standing at (x, y, z), and a spray of sparkles out of it. */
+function burst(x: number, y: number, z: number, t: number) {
+  const add = (P: ReturnType<typeof pool>, n: number, init: (i: number) => void) => {
+    for (let k = 0; k < n; k++) {
+      const i = P.next++ % P.t0.length;
+      P.t0[i] = t;
+      init(i);
+    }
+  };
+  add(FX.puff, 7, (i) => {
+    FX.puff.p.set([x + rnd(-0.04, 0.04), y + rnd(0.02, 0.26), z + rnd(-0.04, 0.04)], i * 3);
+    FX.puff.v.set([rnd(-0.1, 0.1), rnd(0.04, 0.12), rnd(-0.1, 0.1)], i * 3);
+    FX.puff.life[i] = rnd(0.55, 0.85);
+    FX.puff.size[i] = rnd(0.032, 0.058);
+  });
+  add(FX.spark, 12, (i) => {
+    const a = rnd(0, Math.PI * 2), sp = rnd(0.25, 0.5);
+    FX.spark.p.set([x, y + rnd(0.08, 0.22), z], i * 3);
+    FX.spark.v.set([Math.cos(a) * sp, rnd(0.25, 0.55), Math.sin(a) * sp], i * 3);
+    FX.spark.life[i] = rnd(0.7, 1.15);
+    FX.spark.size[i] = rnd(0.016, 0.028);
+  });
+}
+
+const dummy = new THREE.Object3D();
+
+/** Draws the puff/sparkle pool: puffs billow up and shrink away, sparkles fly out, fall and twinkle. */
+function Bursts() {
+  const puffs = useRef<THREE.InstancedMesh>(null!);
+  const sparks = useRef<THREE.InstancedMesh>(null!);
+  useEffect(() => {
+    const gold = new THREE.Color("#ffd36b"), white = new THREE.Color("#ffffff");
+    for (let i = 0; i < SPARKS; i++) sparks.current.setColorAt(i, i % 3 ? gold : white);
+    sparks.current.instanceColor!.needsUpdate = true;
+  }, []);
+  useFrame(({ clock }, delta) => {
+    const t = clock.elapsedTime, dt = Math.min(delta, 1 / 30);
+    const step = (P: ReturnType<typeof pool>, mesh: THREE.InstancedMesh, drag: number, gravity: number,
+      scaleAt: (k: number, size: number, i: number) => number) => {
+      for (let i = 0; i < P.t0.length; i++) {
+        const k = (t - P.t0[i]) / P.life[i];
+        const j = i * 3;
+        if (k < 0 || k > 1) {
+          dummy.scale.setScalar(0);
+        } else {
+          P.v[j + 1] += gravity * dt;
+          for (let a = 0; a < 3; a++) {
+            P.v[j + a] *= Math.exp(-drag * dt);
+            P.p[j + a] += P.v[j + a] * dt;
+          }
+          dummy.position.set(P.p[j], P.p[j + 1], P.p[j + 2]);
+          dummy.rotation.set(t * 6 + i, t * 4 + i * 2, 0);
+          dummy.scale.setScalar(scaleAt(k, P.size[i], i));
+        }
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    step(FX.puff, puffs.current, 2.2, 0, (k, size) => size * Math.sin(Math.PI * Math.min(1, k * 1.15)) ** 0.7);
+    step(FX.spark, sparks.current, 1.2, -0.7, (k, size, i) => size * (1 - k) * (0.55 + 0.45 * Math.sin(t * 28 + i)));
+  });
+  return (
+    <>
+      <instancedMesh ref={puffs} args={[undefined, undefined, PUFFS]} frustumCulled={false}>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshStandardMaterial color="white" emissive="white" emissiveIntensity={0.3} roughness={1} transparent opacity={0.92} />
+      </instancedMesh>
+      <instancedMesh ref={sparks} args={[undefined, undefined, SPARKS]} frustumCulled={false}>
+        <octahedronGeometry args={[1, 0]} />
+        <meshBasicMaterial color="white" toneMapped={false} />
+      </instancedMesh>
+    </>
+  );
+}
+
 /**
  * One set of figures: the default people (own=false, they live in the globe model) or an agenda scene
  * (own=true, renders its model). Pops in with a bounce when it becomes active, hops when the globe is shaken;
@@ -37,20 +125,31 @@ const easeOutBack = (k: number) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1
 function Figures({ root, active, own, energy }: { root: THREE.Object3D; active: boolean; own: boolean; energy: { current: number } }) {
   const figs = useRef<Figure[]>([]);
   const holder = useRef<THREE.Object3D | null>(null);
-  const popAt = useRef<number | null>(null);
+  const switchAt = useRef<number | null>(null); // when this set was last switched on or off
+  const lastK = useRef(0); // its size at that moment, so a set that was showing shrinks from where it was
+  const fromK = useRef(0);
   useEffect(() => {
     figs.current = figures(root);
     holder.current = own ? root : null;
   }, [root, own]);
   useEffect(() => {
-    popAt.current = null; // restart the pop whenever this set is switched on
+    switchAt.current = null; // picked up on the next frame: start the swap animation and the puff
   }, [active]);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime, e = energy.current;
-    if (active && popAt.current === null) popAt.current = t;
-    const k = active ? easeOutBack(Math.min(1, (t - (popAt.current ?? t)) / POP_S)) : 0;
-    if (holder.current) holder.current.visible = active;
+    if (switchAt.current === null) {
+      switchAt.current = t;
+      fromK.current = lastK.current;
+      if (active || lastK.current > 0.01) figs.current.forEach(({ o }) => burst(o.position.x, o.position.y, o.position.z, t));
+      if (active) playPuff(POP_DELAY); // one poof per swap (only the incoming set plays it)
+    }
+    const age = t - switchAt.current;
+    const k = active
+      ? age < POP_DELAY ? 0 : easeOutBack(Math.min(1, (age - POP_DELAY) / POP_S))
+      : fromK.current * Math.max(0, 1 - age / SHRINK_S) ** 2;
+    lastK.current = k;
+    if (holder.current) holder.current.visible = active ? age >= POP_DELAY : k > 0.001; // props swap under the puff
     figs.current.forEach(({ o, y, rx, ry, s }, i) => {
       o.visible = k > 0.001;
       o.scale.setScalar(s * Math.max(k, 0.001));
@@ -327,7 +426,13 @@ function Globe({ shake, onShake, zoom, scene: sceneName, onReady }: Props & { on
       onPointerOver={() => (document.body.style.cursor = "grab")} onPointerOut={() => (document.body.style.cursor = "")}>
       <primitive object={scene} />
       <Figures root={scene} active={!sceneName} own={false} energy={energy} />
-      {SCENES.map((n) => <SceneFigures key={n} name={n} active={sceneName === n} energy={energy} />)}
+      <Bursts />
+      {/* each scene loads in the background: the globe shows as soon as its own model is in, not after all of them */}
+      {SCENES.map((n) => (
+        <Suspense key={n} fallback={null}>
+          <SceneFigures name={n} active={sceneName === n} energy={energy} />
+        </Suspense>
+      ))}
       <instancedMesh ref={snow} args={[flakeGeometry, undefined, FLAKES]} frustumCulled={false}>
         <meshStandardMaterial color="white" emissive="white" emissiveIntensity={0.4} />
       </instancedMesh>

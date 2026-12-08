@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AGENDA } from "@/lib/agenda";
 import { setMuted, startMusic } from "@/lib/music";
+import { setSfxMuted, unlockSfx } from "@/lib/sfx";
 import Progress from "@/components/Progress";
 import AgendaList, { NightSky } from "@/components/AgendaList";
 
@@ -74,6 +75,7 @@ export default function Home() {
   // Taps start the music (retried on each tap in case the browser blocked it); the first also asks iOS for motion access
   const start = () => {
     startMusic();
+    unlockSfx();
     if (started.current) return;
     started.current = true;
     (DeviceMotionEvent as unknown as MotionPermission).requestPermission?.().catch(() => {});
@@ -81,6 +83,7 @@ export default function Home() {
 
   const toggleMute = () => {
     setMuted(!muted);
+    setSfxMuted(!muted);
     setMute(!muted);
   };
 
@@ -156,11 +159,18 @@ function Reveal({ index, onClose }: { index: number; onClose: () => void }) {
   return (
     <div className="fade-in fixed inset-0 z-20 grid place-items-center bg-[radial-gradient(circle,transparent_25%,rgb(30_20_80/0.6)_85%)] px-6"
       role="dialog" aria-modal="true" aria-labelledby="reveal-title">
-      <div className="reveal-card w-full max-w-sm rounded-3xl bg-white/15 p-7 text-center shadow-2xl ring-1 ring-white/30 backdrop-blur-xl">
+      <div className="reveal-card w-full max-w-sm rounded-3xl bg-white/15 p-7 text-center shadow-2xl ring-1 ring-white/30 backdrop-blur-2xl backdrop-saturate-150">
         <p className="text-xs font-medium tracking-[0.3em] text-white/70 uppercase">
           Next up · {index + 1}/{AGENDA.length}
         </p>
-        <p className="mt-4 text-lg font-medium text-white/80">{item.time}</p>
+        {/* time as a glowing gold pill so it stands out from the title */}
+        <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ffe08a] to-[#ffb547] px-4 py-1.5 text-base font-medium text-[#2a1b6b] tabular-nums shadow-[0_0_24px_rgb(255_200_90/0.55)]">
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          {item.time}
+        </p>
         <h2 id="reveal-title" className="font-display mt-1 text-5xl drop-shadow">{item.title}</h2>
         {item.text && <p className="mt-3 text-white/90">{item.text}</p>}
         <button onClick={onClose} autoFocus
