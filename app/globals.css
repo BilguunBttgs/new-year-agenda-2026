@@ -5,8 +5,18 @@
   --font-display: var(--font-moglan), var(--font-gip), serif; /* class: font-display */
 }
 
+html, body {
+  background: #050816;
+}
+
 body {
-  /* midnight sky: deep navy, a scatter of stars, and a soft moonlit glow behind the globe */
+  color: #fff;
+  font-family: var(--font-gip), system-ui, sans-serif;
+  overscroll-behavior: none;
+}
+
+/* agenda page: midnight sky with a scatter of stars and a soft moonlit glow behind the globe */
+.sky {
   background:
     radial-gradient(ellipse 32% 24% at 50% 54%, rgb(196 206 255 / 0.4), transparent 72%),
     radial-gradient(ellipse 66% 46% at 50% 54%, rgb(146 162 255 / 0.62), rgb(96 106 222 / 0.26) 55%, transparent 80%),
@@ -27,9 +37,6 @@ body {
     radial-gradient(2.2px 2.2px at 48% 4%, rgb(255 255 255 / 0.75), transparent),
     radial-gradient(1.2px 1.2px at 56% 22%, rgb(255 255 255 / 0.85), transparent),
     linear-gradient(180deg, #050816 0%, #0a1030 50%, #151b45 100%);
-  color: #fff;
-  font-family: var(--font-gip), system-ui, sans-serif;
-  overscroll-behavior: none;
 }
 
 @keyframes rise {

@@ -7,6 +7,8 @@ import { setMuted, startMusic } from "@/lib/music";
 import { setSfxMuted, unlockSfx } from "@/lib/sfx";
 import Progress from "@/components/Progress";
 import AgendaList, { NightSky } from "@/components/AgendaList";
+import Login from "@/components/Login";
+import { checkSession } from "@/lib/auth";
 
 const SnowGlobe = dynamic(() => import("@/components/SnowGlobe"), {
   ssr: false,
@@ -26,7 +28,17 @@ const SHAKE_THRESHOLD = 14; // m/s² jump in acceleration that counts as a shake
 
 type MotionPermission = { requestPermission?: () => Promise<string> };
 
-export default function Home() {
+// Only signed-in students see the agenda. null = still checking.
+export default function Page() {
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  useEffect(() => {
+    checkSession().then(setSignedIn);
+  }, []);
+  if (signedIn === null) return null;
+  return signedIn ? <Home /> : <Login onDone={() => setSignedIn(true)} />;
+}
+
+function Home() {
   const [index, setIndex] = useState(0);
   const [shake, setShake] = useState(0);
   const [showAll, setShowAll] = useState(false);
@@ -104,7 +116,7 @@ export default function Home() {
   const hide = revealing || showAll; // title, hint and progress step aside for the reveal and the list
 
   return (
-    <main onClick={start} className="relative flex h-dvh flex-col overflow-hidden select-none">
+    <main onClick={start} className="sky relative flex h-dvh flex-col overflow-hidden select-none">
       <NightSky open={showAll} />
 
       <header className="relative z-30 flex items-center justify-between px-4 pt-4">
