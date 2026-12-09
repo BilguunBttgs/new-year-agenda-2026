@@ -157,24 +157,26 @@ export default function Home() {
 function Reveal({ index, onClose }: { index: number; onClose: () => void }) {
   const item = AGENDA[index];
   return (
-    <div className="fade-in fixed inset-0 z-20 grid place-items-center bg-[radial-gradient(circle,transparent_25%,rgb(30_20_80/0.6)_85%)] px-6"
+    // card sits at the top, under the header buttons, so the zoomed-in scene below stays in view;
+    // only the top of the screen is shaded, behind the card
+    <div className="fade-in fixed inset-0 z-20 flex justify-center bg-[linear-gradient(rgb(30_20_80/0.55),transparent_45%)] px-5 pt-[calc(env(safe-area-inset-top)+4.5rem)]"
       role="dialog" aria-modal="true" aria-labelledby="reveal-title">
-      <div className="reveal-card w-full max-w-sm rounded-3xl bg-white/15 p-7 text-center shadow-2xl ring-1 ring-white/30 backdrop-blur-2xl backdrop-saturate-150">
+      <div className="reveal-card h-fit w-full max-w-sm rounded-3xl bg-white/15 px-5 py-5 text-center shadow-2xl ring-1 ring-white/30 backdrop-blur-2xl backdrop-saturate-150">
         <p className="text-xs font-medium tracking-[0.3em] text-white/70 uppercase">
           Next up · {index + 1}/{AGENDA.length}
         </p>
         {/* time as a glowing gold pill so it stands out from the title */}
-        <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ffe08a] to-[#ffb547] px-4 py-1.5 text-base font-medium text-[#2a1b6b] tabular-nums shadow-[0_0_24px_rgb(255_200_90/0.55)]">
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ffe08a] to-[#ffb547] px-4 py-1.5 text-base font-medium text-[#2a1b6b] tabular-nums shadow-[0_0_24px_rgb(255_200_90/0.55)]">
           <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" />
           </svg>
           {item.time}
         </p>
-        <h2 id="reveal-title" className="font-display mt-1 text-5xl drop-shadow">{item.title}</h2>
+        <h2 id="reveal-title" className="font-display mt-2 text-[clamp(2rem,9vw,2.75rem)] leading-[1.05] drop-shadow">{item.title}</h2>
         {item.text && <p className="mt-3 text-white/90">{item.text}</p>}
         <button onClick={onClose} autoFocus
-          className="mt-7 w-full rounded-full bg-white py-3 font-medium text-indigo-700 shadow-lg active:scale-95">
+          className="mt-5 w-full rounded-full bg-white py-2.5 font-medium text-indigo-700 shadow-lg active:scale-95">
           Continue
         </button>
       </div>
