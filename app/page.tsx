@@ -18,7 +18,10 @@ const SnowGlobe = dynamic(() => import("@/components/SnowGlobe"), {
 });
 
 const SHAKE_COOLDOWN = 1500; // ms between reveals
+// Reveal sequence after a shake: snow flurry → zoom into the globe → figures swap (puff) → card.
 const REVEAL_DELAY = 700; // ms of snow flurry before zooming in
+const ZOOM_MS = 1100; // ms for the camera to glide in before the figures swap
+const SWAP_TO_CARD_MS = 900; // ms after the swap (puff + pop-in) before the card comes up
 const SHAKE_THRESHOLD = 14; // m/s² jump in acceleration that counts as a shake
 
 type MotionPermission = { requestPermission?: () => Promise<string> };
@@ -28,7 +31,9 @@ export default function Home() {
   const [shake, setShake] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const [muted, setMute] = useState(false);
-  const [revealing, setRevealing] = useState(false);
+  const [revealing, setRevealing] = useState(false); // camera zoomed into the globe
+  const [card, setCard] = useState(false); // agenda card showing (comes up after the zoom and the swap)
+  const seq = useRef(0); // bumps to cancel a reveal sequence that is still running
   const lastShake = useRef(0);
   const started = useRef(false);
   const busy = useRef(false); // true from the reveal-triggering shake until the card is closed
@@ -46,13 +51,20 @@ export default function Home() {
     setShake((s) => s + 1);
     if (indexRef.current >= AGENDA.length - 1) return; // nothing left to reveal: just snow
     busy.current = true;
-    setTimeout(() => {
-      setIndex((i) => i + 1);
-      setRevealing(true);
-    }, REVEAL_DELAY);
+    const my = ++seq.current;
+    const later = (ms: number, step: () => void) => setTimeout(() => seq.current === my && step(), ms);
+    later(REVEAL_DELAY, () => {
+      setRevealing(true); // 1. zoom in
+      later(ZOOM_MS, () => {
+        setIndex((i) => i + 1); // 2. the figures swap once the camera is inside
+        later(SWAP_TO_CARD_MS, () => setCard(true)); // 3. then the card
+      });
+    });
   }, []);
 
   const closeReveal = () => {
+    seq.current++; // cancel any steps still pending
+    setCard(false);
     setRevealing(false);
     lastShake.current = Date.now(); // a stray shake right after closing doesn't skip ahead
     setTimeout(() => (busy.current = false), 800); // wait for the zoom-out
@@ -103,7 +115,10 @@ export default function Home() {
             {muted ? <path d="m16 9 5 6m0-6-5 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
           </svg>
         </RoundButton>
-        <RoundButton label={showAll ? "Close agenda" : "Show all agenda"} onClick={() => setShowAll(!showAll)}>
+        <RoundButton label={showAll ? "Close agenda" : "Show all agenda"} onClick={() => {
+          if (busy.current) closeReveal(); // a reveal is running or showing: cancel/dismiss it like Continue first
+          setShowAll(!showAll);
+        }}>
           {/* list icon turns into a cross */}
           <svg viewBox="0 0 24 24" className="size-5 overflow-visible" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <g className={`origin-center transition duration-500 ${showAll ? "scale-50 rotate-90 opacity-0" : ""}`}>
@@ -146,7 +161,7 @@ export default function Home() {
         <Progress index={index} onSelect={setIndex} />
       </div>
 
-      {revealing && <Reveal index={index} onClose={closeReveal} />}
+      {card && <Reveal index={index} onClose={closeReveal} />}
 
       <AgendaList open={showAll} index={index} onSelect={setIndex} onClose={closeList} />
     </main>

@@ -6,7 +6,27 @@
 }
 
 body {
-  background: linear-gradient(180deg, #4d6bd6 0%, #6f6fd0 45%, #7b62b6 100%);
+  /* midnight sky: deep navy, a scatter of stars, and a soft moonlit glow behind the globe */
+  background:
+    radial-gradient(ellipse 32% 24% at 50% 54%, rgb(196 206 255 / 0.4), transparent 72%),
+    radial-gradient(ellipse 66% 46% at 50% 54%, rgb(146 162 255 / 0.62), rgb(96 106 222 / 0.26) 55%, transparent 80%),
+    radial-gradient(1.2px 1.2px at 8% 12%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(1.7px 1.7px at 22% 6%, rgb(255 255 255 / 0.65), transparent),
+    radial-gradient(2.2px 2.2px at 37% 16%, rgb(255 255 255 / 0.75), transparent),
+    radial-gradient(1.2px 1.2px at 63% 9%, rgb(255 255 255 / 0.85), transparent),
+    radial-gradient(1.7px 1.7px at 78% 14%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(2.2px 2.2px at 91% 7%, rgb(255 255 255 / 0.65), transparent),
+    radial-gradient(1.2px 1.2px at 15% 31%, rgb(255 255 255 / 0.75), transparent),
+    radial-gradient(1.7px 1.7px at 86% 33%, rgb(255 255 255 / 0.85), transparent),
+    radial-gradient(2.2px 2.2px at 6% 58%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(1.2px 1.2px at 94% 61%, rgb(255 255 255 / 0.65), transparent),
+    radial-gradient(1.7px 1.7px at 11% 84%, rgb(255 255 255 / 0.75), transparent),
+    radial-gradient(2.2px 2.2px at 29% 92%, rgb(255 255 255 / 0.85), transparent),
+    radial-gradient(1.2px 1.2px at 71% 90%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(1.7px 1.7px at 89% 80%, rgb(255 255 255 / 0.65), transparent),
+    radial-gradient(2.2px 2.2px at 48% 4%, rgb(255 255 255 / 0.75), transparent),
+    radial-gradient(1.2px 1.2px at 56% 22%, rgb(255 255 255 / 0.85), transparent),
+    linear-gradient(180deg, #050816 0%, #0a1030 50%, #151b45 100%);
   color: #fff;
   font-family: var(--font-gip), system-ui, sans-serif;
   overscroll-behavior: none;
@@ -39,13 +59,13 @@ body {
   from { opacity: 0; transform: translateY(28px) scale(0.88); filter: blur(8px); }
   to { opacity: 1; transform: none; filter: none; }
 }
-.reveal-card { animation: pop 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.9s backwards; }
+.reveal-card { animation: pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.05s backwards; }
 .reveal-card > * { animation: rise 0.5s ease both; }
-.reveal-card > :nth-child(1) { animation-delay: 1.2s; }
-.reveal-card > :nth-child(2) { animation-delay: 1.35s; }
-.reveal-card > :nth-child(3) { animation-delay: 1.5s; }
-.reveal-card > :nth-child(4) { animation-delay: 1.65s; }
-.reveal-card > :nth-child(5) { animation-delay: 1.9s; }
+.reveal-card > :nth-child(1) { animation-delay: 0.3s; }
+.reveal-card > :nth-child(2) { animation-delay: 0.42s; }
+.reveal-card > :nth-child(3) { animation-delay: 0.54s; }
+.reveal-card > :nth-child(4) { animation-delay: 0.66s; }
+.reveal-card > :nth-child(5) { animation-delay: 0.85s; }
 
 @media (prefers-reduced-motion: reduce) {
   .fade-in, .reveal-card, .reveal-card > * { animation: none; }
