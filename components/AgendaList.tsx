@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { ROUND } from "@/lib/ui";
 import { AGENDA, EVENT } from "@/lib/agenda";
 
 type Props = { open: boolean; index: number; onSelect: (i: number) => void; onClose: () => void };
@@ -66,5 +67,37 @@ function Ornament() {
         <span className="rotate-[-12deg] text-xs font-medium tracking-wider text-[#f5eedc]">2027</span>
       </span>
     </div>
+  );
+}
+
+/** List icon that turns into a cross while the agenda is open. */
+export function ListIcon({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5 overflow-visible" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <g className={`origin-center transition duration-500 ${open ? "scale-50 rotate-90 opacity-0" : ""}`}>
+        <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+      </g>
+      <g className={`origin-center transition duration-500 ${open ? "" : "scale-50 -rotate-90 opacity-0"}`}>
+        <path d="M6 6l12 12M18 6L6 18" />
+      </g>
+    </svg>
+  );
+}
+
+/** The agenda button (top right) and list for pages other than the snow globe. Tapping a row just closes the list. */
+export function AgendaMenu() {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <div className={`fixed inset-0 z-20 ${open ? "" : "pointer-events-none"}`}>
+        <NightSky open={open} />
+      </div>
+      <AgendaList open={open} index={-1} onSelect={() => {}} onClose={close} />
+      <button aria-label={open ? "Close agenda" : "Show all agenda"} onClick={() => setOpen(!open)}
+        className={`${ROUND} fixed top-[calc(env(safe-area-inset-top)+1rem)] right-4 z-30`}>
+        <ListIcon open={open} />
+      </button>
+    </>
   );
 }

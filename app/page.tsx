@@ -6,7 +6,7 @@ import { AGENDA } from "@/lib/agenda";
 import { setMuted, startMusic } from "@/lib/music";
 import { setSfxMuted, unlockSfx } from "@/lib/sfx";
 import Progress from "@/components/Progress";
-import AgendaList, { NightSky } from "@/components/AgendaList";
+import AgendaList, { ListIcon, NightSky } from "@/components/AgendaList";
 import SignedIn from "@/components/SignedIn";
 import Link from "next/link";
 import { ROUND } from "@/lib/ui";
@@ -31,7 +31,7 @@ type MotionPermission = { requestPermission?: () => Promise<string> };
 
 export default function Page() {
   return (
-    <SignedIn>
+    <SignedIn agendaMenu={false /* Home has its own, wired to the globe */}>
       <Home />
     </SignedIn>
   );
@@ -141,15 +141,7 @@ function Home() {
           if (busy.current) closeReveal(); // a reveal is running or showing: cancel/dismiss it like Continue first
           setShowAll(!showAll);
         }}>
-          {/* list icon turns into a cross */}
-          <svg viewBox="0 0 24 24" className="size-5 overflow-visible" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <g className={`origin-center transition duration-500 ${showAll ? "scale-50 rotate-90 opacity-0" : ""}`}>
-              <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
-            </g>
-            <g className={`origin-center transition duration-500 ${showAll ? "" : "scale-50 -rotate-90 opacity-0"}`}>
-              <path d="M6 6l12 12M18 6L6 18" />
-            </g>
-          </svg>
+          <ListIcon open={showAll} />
         </RoundButton>
         </div>
       </header>
