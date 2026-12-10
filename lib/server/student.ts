@@ -18,7 +18,7 @@ let jwks: ReturnType<typeof createRemoteJWKSet> | undefined; // cached per isola
 type Claims = { role?: string | null; permissions?: string[]; phone?: string; readOnly?: boolean; azp?: string; records?: { studentId?: string } };
 
 /** The signed-in student, or why not. */
-export async function studentFrom(req: Request): Promise<{ id: string; readOnly: boolean } | { status: 401 | 403 }> {
+export async function studentFrom(req: Request): Promise<{ id: string; classId: string | null; readOnly: boolean } | { status: 401 | 403 }> {
   const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (!token) return { status: 401 };
   const { db, env } = getDb();
@@ -31,13 +31,13 @@ export async function studentFrom(req: Request): Promise<{ id: string; readOnly:
 
   const claimed = claims.records?.studentId;
   const row =
-    (claimed && (await db.select({ id: students.id }).from(students).where(eq(students.id, claimed)).get())) ||
+    (claimed && (await db.select({ id: students.id, classId: students.classId }).from(students).where(eq(students.id, claimed)).get())) ||
     (claims.phone &&
       (await db
-        .select({ id: students.id })
+        .select({ id: students.id, classId: students.classId })
         .from(students)
         .where(and(eq(students.phoneNumber, claims.phone), notInArray(students.status, GONE)))
         .orderBy(desc(students.updatedAt))
         .get()));
-  return row ? { id: row.id, readOnly: claims.readOnly === true } : { status: 403 };
+  return row ? { id: row.id, classId: row.classId, readOnly: claims.readOnly === true } : { status: 403 };
 }

@@ -23,11 +23,13 @@ type Props = { shake: number; onShake: () => void; zoom: boolean; scene?: string
 
 type Figure = { o: THREE.Object3D; y: number; rx: number; ry: number; s: number };
 
-/** Figures (nodes named *Person*) under root, remembering their rest pose so animation can add on top of it. */
+/** Figures (nodes named *Person*) under root, remembering their rest pose so animation can add on top of it.
+ * The pose is kept in userData because useGLTF caches the scene: after leaving and returning to the page the
+ * nodes still carry the last animated (possibly shrunk-to-nothing) transform. */
 function figures(root: THREE.Object3D): Figure[] {
   return root.children
     .filter((o) => o.name.includes("Person"))
-    .map((o) => ({ o, y: o.position.y, rx: o.rotation.x, ry: o.rotation.y, s: o.scale.x }));
+    .map((o) => (o.userData.rest ??= { o, y: o.position.y, rx: o.rotation.x, ry: o.rotation.y, s: o.scale.x }));
 }
 
 const easeOutBack = (k: number) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
