@@ -1,0 +1,16 @@
+{
+  "name": "new-year-app",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Shared with pinecone-ai-monorepo apps/pinebaatars/api. This app only touches `newYearResolution`
+  // (db/0000_new_year_resolution.sql) and reads `students`. Never run `wrangler d1 migrations apply` here.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "pinebaatars-production", "database_id": "35bab502-743b-4917-aa2a-e7e9184ba90a" }
+  ],
+  "vars": {
+    "AUTH_ISSUER": "https://auth.pinecone.mn",
+    "AUTH_JWKS_URL": "https://auth.pinecone.mn/auth/jwks.json"
+  }
+}

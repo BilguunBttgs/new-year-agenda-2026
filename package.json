@@ -7,11 +7,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "model": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/snow_globe.py && for f in blender/out/*.glb; do gltf-transform optimize \"$f\" \"public/models/$(basename \"$f\")\" --compress meshopt --texture-compress webp --join false --flatten false --instance false --simplify false --palette false || exit 1; done"
+    "model": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/snow_globe.py && for f in blender/out/*.glb; do gltf-transform optimize \"$f\" \"public/models/$(basename \"$f\")\" --compress meshopt --texture-compress webp --join false --flatten false --instance false --simplify false --palette false || exit 1; done",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.20.20",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "drizzle-orm": "^0.45.4",
+    "jose": "^6.3.1",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -27,6 +32,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.172.1"
   }
 }

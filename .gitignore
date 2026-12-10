@@ -48,3 +48,6 @@ blender/out/
 
 # Blender preview renders (regenerate with the script; not used by the app)
 blender/preview*.png
+.wrangler
+.open-next
+.dev.vars*

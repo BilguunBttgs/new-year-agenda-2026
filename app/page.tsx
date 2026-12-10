@@ -7,8 +7,9 @@ import { setMuted, startMusic } from "@/lib/music";
 import { setSfxMuted, unlockSfx } from "@/lib/sfx";
 import Progress from "@/components/Progress";
 import AgendaList, { NightSky } from "@/components/AgendaList";
-import Login from "@/components/Login";
-import { checkSession } from "@/lib/auth";
+import SignedIn from "@/components/SignedIn";
+import Link from "next/link";
+import { ROUND } from "@/lib/ui";
 
 const SnowGlobe = dynamic(() => import("@/components/SnowGlobe"), {
   ssr: false,
@@ -28,14 +29,12 @@ const SHAKE_THRESHOLD = 14; // m/s² jump in acceleration that counts as a shake
 
 type MotionPermission = { requestPermission?: () => Promise<string> };
 
-// Only signed-in students see the agenda. null = still checking.
 export default function Page() {
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  useEffect(() => {
-    checkSession().then(setSignedIn);
-  }, []);
-  if (signedIn === null) return null;
-  return signedIn ? <Home /> : <Login onDone={() => setSignedIn(true)} />;
+  return (
+    <SignedIn>
+      <Home />
+    </SignedIn>
+  );
 }
 
 function Home() {
@@ -127,6 +126,14 @@ function Home() {
             {muted ? <path d="m16 9 5 6m0-6-5 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
           </svg>
         </RoundButton>
+        <div className="flex gap-2">
+        <Link href="/resolution" aria-label="Write your New Year resolution" className={ROUND}>
+          {/* pen */}
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
+            <path d="m13.5 6.5 4 4" />
+          </svg>
+        </Link>
         <RoundButton label={showAll ? "Close agenda" : "Show all agenda"} onClick={() => {
           if (busy.current) closeReveal(); // a reveal is running or showing: cancel/dismiss it like Continue first
           setShowAll(!showAll);
@@ -141,6 +148,7 @@ function Home() {
             </g>
           </svg>
         </RoundButton>
+        </div>
       </header>
 
       <div className={`relative transition-opacity duration-500 ${hide ? "opacity-0" : ""}`}>
@@ -216,7 +224,7 @@ function RoundButton({ label, onClick, children }: { label: string; onClick: () 
     <button
       aria-label={label}
       onClick={onClick}
-      className="grid size-11 place-items-center rounded-full bg-white/20 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-md active:scale-95"
+      className={ROUND}
     >
       {children}
     </button>

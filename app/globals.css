@@ -3,6 +3,7 @@
 @theme inline {
   --font-sans: var(--font-gip), system-ui, sans-serif;
   --font-display: var(--font-moglan), var(--font-gip), serif; /* class: font-display */
+  --font-hand: var(--font-caveat), cursive; /* class: font-hand */
 }
 
 html, body {
@@ -181,4 +182,36 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .agenda-head, .agenda li, .agenda-foot { transition-duration: 0s !important; transform: none; }
   .agenda[data-open="true"] .ornament { animation: none; }
+}
+
+/* Resolution note: cream lined paper, a red margin, a strip of gold tape, tilted a touch. */
+.paper {
+  --line: 2.25rem;
+  position: relative;
+  rotate: -1.2deg;
+  border-radius: 4px 4px 6px 10px;
+  color: #23305e;
+  background:
+    linear-gradient(90deg, transparent 2.75rem, rgb(226 92 92 / 0.55) 2.75rem calc(2.75rem + 1.5px), transparent 0),
+    radial-gradient(120% 60% at 100% 100%, rgb(160 120 40 / 0.12), transparent 60%),
+    #fbf6e6;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 24px 48px -12px rgb(0 0 0 / 0.55), 0 6px 14px rgb(0 0 0 / 0.25);
+}
+.paper::before { /* tape */
+  content: "";
+  position: absolute;
+  top: -0.8rem;
+  left: 50%;
+  width: 6.5rem;
+  height: 1.6rem;
+  translate: -50%;
+  rotate: 2deg;
+  background: linear-gradient(rgb(255 230 160 / 0.7), rgb(255 200 100 / 0.6));
+  /* torn ends: little zigzags cut into the left and right edges */
+  clip-path: polygon(0 0, 100% 0, 97% 25%, 100% 50%, 97% 75%, 100% 100%, 0 100%, 3% 75%, 0 50%, 3% 25%);
+}
+/* the ruled lines live on the textarea itself and scroll with the writing */
+.paper-lines {
+  line-height: var(--line);
+  background: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), rgb(84 124 196 / 0.38) calc(var(--line) - 1px) var(--line)) local;
 }

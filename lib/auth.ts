@@ -39,3 +39,14 @@ export async function checkSession() {
   if (res?.status === 401) localStorage.removeItem(KEY);
   return !!res?.ok;
 }
+
+/** fetch() to this app's API with a fresh 5-minute token. Never sends `Bearer null`: no token, no header. */
+export async function apiFetch(path: string, init: RequestInit = {}) {
+  const session = sessionToken();
+  const res = session ? await fetch(AUTH + "/auth/session/token", { headers: { authorization: `Bearer ${session}` } }).catch(() => null) : null;
+  if (res?.status === 401) localStorage.removeItem(KEY);
+  const token = res?.ok ? (await res.json()).token : null;
+  const headers = new Headers(init.headers);
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  return fetch(path, { ...init, headers });
+}
