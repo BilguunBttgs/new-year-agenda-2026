@@ -19,9 +19,17 @@ type Claims = { role?: string | null; permissions?: string[]; phone?: string; re
 
 /** The signed-in student, or why not. */
 export async function studentFrom(req: Request): Promise<{ id: string; classId: string | null; readOnly: boolean } | { status: 401 | 403 }> {
+  const { db, env } = getDb();
+  // `next dev` only (Pinecone Auth refuses localhost): lib/auth.ts sends the students.id picked with ?as=<id>.
+  const devHeader = process.env.NODE_ENV === "development" ? req.headers.get("x-dev-student") : null;
+  const devId = devHeader && decodeURIComponent(devHeader);
+  if (devId) {
+    const row = await db.select({ id: students.id, classId: students.classId }).from(students).where(eq(students.id, devId)).get();
+    return row ? { ...row, readOnly: false } : { status: 403 };
+  }
+
   const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (!token) return { status: 401 };
-  const { db, env } = getDb();
   jwks ??= createRemoteJWKSet(new URL(env.AUTH_JWKS_URL));
   const claims = await jwtVerify<Claims>(token, jwks, { issuer: env.AUTH_ISSUER, algorithms: ["ES256"] })
     .then((r) => r.payload)

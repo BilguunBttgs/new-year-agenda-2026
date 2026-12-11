@@ -73,3 +73,45 @@ export function playPuff(sparkleDelay = 0.18) {
     osc.stop(at + 0.3);
   }
 }
+
+/** A short wooden click: the Lucky Draw wheel passing a name. */
+export function playTick() {
+  if (!ctx || ctx.state !== "running") return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(1800, t);
+  osc.frequency.exponentialRampToValueAtTime(600, t + 0.03);
+  const g = ctx.createGain();
+  env(g, t, 0.25, 0.05);
+  osc.connect(g).connect(out);
+  osc.start(t);
+  osc.stop(t + 0.06);
+}
+
+/** Rising major arpeggio with a sparkle on top: a winner is announced. */
+export function playFanfare() {
+  if (!ctx || ctx.state !== "running") return;
+  const t = ctx.currentTime;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+    const at = t + i * 0.12;
+    const osc = ctx!.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.value = f;
+    const g = ctx!.createGain();
+    env(g, at, 0.22, i === 3 ? 1.2 : 0.35);
+    osc.connect(g).connect(out);
+    osc.start(at);
+    osc.stop(at + (i === 3 ? 1.25 : 0.4));
+  });
+  for (let i = 0; i < 8; i++) {
+    const at = t + 0.45 + i * 0.07 + Math.random() * 0.03;
+    const osc = ctx.createOscillator();
+    osc.frequency.value = CHIME[Math.floor(Math.random() * CHIME.length)];
+    const g = ctx.createGain();
+    env(g, at, 0.08, 0.3);
+    osc.connect(g).connect(out);
+    osc.start(at);
+    osc.stop(at + 0.32);
+  }
+}

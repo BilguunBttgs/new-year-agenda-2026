@@ -34,3 +34,17 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Icebreaker game (`/meet`) and Lucky Draw (`/admin`)
+
+Students meet 5 students from other classes. Each meeting is one QR scan (in-app camera, or the phone's own camera app) and counts for both; then both wait 2 minutes. Everyone who meets 5 is in the Lucky Draw: `/admin` (secret code) spins 5 prizes among them. The host shows the game's QR from `/admin` → **Game QR**.
+
+Before the first deploy, once:
+
+```bash
+npx wrangler d1 execute pinebaatars-production --remote --file db/0002_icebreaker.sql
+openssl rand -base64 32 | npx wrangler secret put GAME_SECRET
+npx wrangler secret put ADMIN_CODE
+```
+
+Try it locally without Pinecone Auth: put `GAME_SECRET` and `ADMIN_CODE` in `.dev.vars`, run `db/0002_icebreaker.sql` and `db/dev-seed.sql` with `--local`, `npm run dev`, then open `/meet?as=dev-1` (one tab per student) and `/admin`. After a test run of the draw, use **Clear winners** on `/admin`.

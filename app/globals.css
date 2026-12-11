@@ -215,3 +215,37 @@ body {
   line-height: var(--line);
   background: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), rgb(84 124 196 / 0.38) calc(var(--line) - 1px) var(--line)) local;
 }
+
+/* ---------- icebreaker game (/meet) and Lucky Draw (/admin) ---------- */
+/* a friend joins the ring: grows up from their feet with a little bounce */
+@keyframes figure-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.2); }
+  60% { opacity: 1; transform: scale(1.18); }
+}
+.figure-in { animation: figure-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.15s both; transform-box: fill-box; transform-origin: 50% 100%; }
+
+/* the closed (gold) ring breathes */
+@keyframes ring-done { 50% { opacity: 0.45; transform: scale(0.96); } }
+.ring-done { animation: ring-done 2.6s ease-in-out infinite; }
+
+/* paper confetti (components/Confetti.tsx sets --x --dx --d --t --r --c per piece) */
+.confetti {
+  position: absolute;
+  top: -16px;
+  left: var(--x);
+  width: 8px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--c);
+  rotate: var(--r);
+  animation: confetti-fall var(--t) cubic-bezier(0.25, 0.6, 0.45, 1) var(--d) both;
+}
+@keyframes confetti-fall {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(var(--dx), 110vh, 0) rotate(900deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figure-in, .ring-done, .confetti { animation: none; }
+  .confetti { display: none; }
+}
