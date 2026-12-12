@@ -84,7 +84,10 @@ const DEBRIS = seq(46, (i) => ({ x: ((i * 61) % 100) / 100, delay: 150 + ((i * 1
 const SPARKS = seq(26, (i) => ({ a: (i * 360) / 26 + ((i * 11) % 9), len: 40 + ((i * 29) % 70) }));
 const SMOKE = seq(7, (i) => ({ dx: ((i * 23) % 50) - 25, dy: -((i * 17) % 40), delay: 80 * i }));
 const SPRAY = seq(54, (i) => ({ dy: ((i * 37) % 100) / 100, vx: 0.25 + ((i * 13) % 50) / 100, vy: 0.5 + ((i * 29) % 60) / 100, size: 4 + ((i * 7) % 9), delay: (i * 41) % 900 }));
-const BOULDERS = seq(9, (i) => ({ dy: i / 8, r: 0.32 + ((i * 17) % 30) / 100, dx: ((i * 23) % 40) / 100 }));
+// the avalanche's front: lumps stacked from its top to the floor (dy 0..1), poking forward by dx (in wheel radii)
+const BOULDERS = seq(9, (i) => ({ dy: i / 8, r: 0.24 + ((i * 17) % 22) / 100, dx: ((i * 23) % 26) / 100 }));
+// and its rolling top surface behind the front, spaced back across the screen
+const CREST = seq(16, (i) => ({ back: i * 0.11, dy: ((i * 13) % 7) / 7, r: 0.17 + (((i * 7) % 5) / 5) * 0.15 }));
 const RINGS = 18;
 const SWIRL = seq(36, (i) => ({ level: ((i * 37) % 100) / 100, phase: (i * 2.4) % (Math.PI * 2), speed: 0.006 + ((i * 7) % 5) * 0.0012, size: 4 + ((i * 11) % 9), kind: i % 6 }));
 const SWIRL_COLORS = ["#ffffff", "#e8eeff", "#ffd36b", "#ffffff", "#ff8fb8", "#cfd9f7"];
@@ -267,15 +270,21 @@ export const TWISTS: Record<TwistId, Twist> = {
       const mass = s.layer.querySelector("[data-mass]")!;
       const boulders = all<SVGCircleElement>(s.layer, "[data-boulder]");
       const shades = all<SVGCircleElement>(s.layer, "[data-shade]");
+      const crest = all<SVGCircleElement>(s.layer, "[data-crest]");
       const back = s.layer.querySelector("[data-back]")!;
       const spray = all<SVGCircleElement>(s.layer, "[data-spray]");
       // pushed back (-1) = it comes from the left and drags the bottom of the wheel to the right; +1 from the right
       const from = s.dir < 0 ? -1 : 1;
-      const top = s.cy - 0.15 * s.r;
+      // the snow buries the lower third of the wheel: the top of it, the pointer and the name stay in view
+      const top = s.cy + 0.3 * s.r;
       const height = s.h - top + 40;
-      set(back, { x: from < 0 ? -3 * s.w : 0, y: top + 0.25 * s.r, width: 3 * s.w, height });
-      boulders.forEach((el, i) => set(el, { cx: f1(-from * BOULDERS[i].dx * s.r), cy: f1(top + BOULDERS[i].dy * height), r: f1(BOULDERS[i].r * s.r * 1.4) }));
-      shades.forEach((el, i) => set(el, { cx: f1(-from * (BOULDERS[i].dx * s.r + 0.25 * s.r)), cy: f1(top + BOULDERS[i].dy * height + 0.18 * s.r), r: f1(BOULDERS[i].r * s.r * 1.2) }));
+      set(back, { x: from < 0 ? -3 * s.w : 0, y: top + 0.14 * s.r, width: 3 * s.w, height });
+      crest.forEach((el, i) => {
+        const c = CREST[i];
+        set(el, { cx: f1(from * c.back * s.w), cy: f1(top + 0.1 * s.r + c.dy * 0.12 * s.r), r: f1(c.r * s.r) });
+      });
+      boulders.forEach((el, i) => set(el, { cx: f1(-from * BOULDERS[i].dx * s.r), cy: f1(top + BOULDERS[i].dy * height), r: f1(BOULDERS[i].r * s.r * 1.3) }));
+      shades.forEach((el, i) => set(el, { cx: f1(-from * (BOULDERS[i].dx * s.r - 0.12 * s.r)), cy: f1(top + BOULDERS[i].dy * height + 0.16 * s.r), r: f1(BOULDERS[i].r * s.r * 1.15) }));
       const cue = cues([[0, () => playRoar(2.6)]]);
       return {
         frame(t) {
@@ -403,17 +412,26 @@ export function TwistLayers() {
       </g>
 
       <g data-twist="avalanche" display="none">
+        <defs>
+          {/* each lump lit from above: white on top, blue-grey underneath */}
+          <linearGradient id="snow-lump" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#ffffff" />
+            <stop offset="0.65" stopColor="#eef2fd" />
+            <stop offset="1" stopColor="#c4cfee" />
+          </linearGradient>
+        </defs>
         <g data-mass>
-          <rect data-back fill="#e9effd" />
-          {BOULDERS.map((_, i) => <circle key={`s${i}`} data-shade fill="#c9d5f3" />)}
-          {BOULDERS.map((_, i) => <circle key={`b${i}`} data-boulder fill="#f4f7ff" />)}
+          <rect data-back fill="url(#snow-lump)" />
+          {CREST.map((_, i) => <circle key={`c${i}`} data-crest fill="url(#snow-lump)" />)}
+          {BOULDERS.map((_, i) => <circle key={`s${i}`} data-shade fill="#b9c5e8" />)}
+          {BOULDERS.map((_, i) => <circle key={`b${i}`} data-boulder fill="url(#snow-lump)" />)}
         </g>
         {SPRAY.map((_, i) => <circle key={i} data-spray fill="#ffffff" opacity="0" />)}
       </g>
 
       <g data-twist="tornado" display="none">
         {Array.from({ length: RINGS }, (_, i) => (
-          <ellipse key={i} data-ring fill="rgb(150 165 210 / 0.16)" stroke="rgb(225 232 255 / 0.65)" strokeWidth={6 - (i / RINGS) * 3} />
+          <ellipse key={i} data-ring fill="rgb(150 165 210 / 0.22)" stroke="rgb(230 236 255 / 0.8)" strokeWidth={7 - (i / RINGS) * 3} />
         ))}
         {SWIRL.map((b, i) => <circle key={i} data-swirl fill={SWIRL_COLORS[b.kind]} />)}
       </g>
