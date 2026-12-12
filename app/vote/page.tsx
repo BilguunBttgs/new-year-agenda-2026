@@ -7,6 +7,11 @@ import { apiFetch, signOut } from "@/lib/auth";
 import { VOTE_CLASSES } from "@/lib/classes";
 
 // Opened by the host on /admin (stage "vote"): then it's all students see, besides their letters.
+// three to a row; a short last row shares the full width (5 classes: 3 on top, 2 wider ones below)
+const LAST_ROW = VOTE_CLASSES.length % 3;
+const span = (i: number) =>
+  i < VOTE_CLASSES.length - LAST_ROW ? "col-span-2" : LAST_ROW === 2 ? "col-span-3" : "col-span-6";
+
 export default function Page() {
   return (
     <SignedIn page="vote" agendaMenu={false}>
@@ -68,12 +73,12 @@ function Vote() {
         </p>
 
         {state && (
-          <ul className="rise mt-8 grid grid-cols-3 gap-3 [animation-delay:0.1s]">
-            {VOTE_CLASSES.map(({ name }) => {
+          <ul className="rise mt-8 grid grid-cols-6 gap-3 [animation-delay:0.1s]">
+            {VOTE_CLASSES.map(({ name }, i) => {
               const mine = name === state.myClass;
               const chosen = voted ? name === voted : name === pick;
               return (
-                <li key={name}>
+                <li key={name} className={span(i)}>
                   <button type="button" disabled={mine || !!voted} aria-pressed={chosen} onClick={() => setPick(name)}
                     className={`relative grid h-20 w-full place-items-center rounded-2xl text-lg font-medium ring-1 backdrop-blur-md transition active:scale-95 ${
                       chosen
