@@ -7,10 +7,6 @@ import { apiFetch, signOut } from "@/lib/auth";
 import { VOTE_CLASSES } from "@/lib/classes";
 
 // Opened by the host on /admin (stage "vote"): then it's all students see, besides their letters.
-// three to a row; a short last row shares the full width (5 classes: 3 on top, 2 wider ones below)
-const LAST_ROW = VOTE_CLASSES.length % 3;
-const span = (i: number) =>
-  i < VOTE_CLASSES.length - LAST_ROW ? "col-span-2" : LAST_ROW === 2 ? "col-span-3" : "col-span-6";
 
 export default function Page() {
   return (
@@ -73,21 +69,24 @@ function Vote() {
         </p>
 
         {state && (
-          <ul className="rise mt-8 grid grid-cols-6 gap-3 [animation-delay:0.1s]">
-            {VOTE_CLASSES.map(({ name }, i) => {
+          <ul className="rise mt-6 grid gap-2.5 [animation-delay:0.1s]">
+            {VOTE_CLASSES.map(({ name, act }) => {
               const mine = name === state.myClass;
               const chosen = voted ? name === voted : name === pick;
               return (
-                <li key={name} className={span(i)}>
+                <li key={name}>
                   <button type="button" disabled={mine || !!voted} aria-pressed={chosen} onClick={() => setPick(name)}
-                    className={`relative grid h-20 w-full place-items-center rounded-2xl text-lg font-medium ring-1 backdrop-blur-md transition active:scale-95 ${
+                    className={`flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left ring-1 backdrop-blur-md transition active:scale-[0.98] ${
                       chosen
                         ? "bg-[linear-gradient(135deg,#ffe08a,#ffb547)] text-[#2a1a00] shadow-[0_0_24px_rgb(255_200_90/0.45)] ring-[#ffe08a]"
                         : "bg-white/12 text-white ring-white/25 disabled:opacity-40"
                     }`}>
-                    {name}
-                    {mine && <span className="absolute bottom-1.5 text-[0.65rem] font-normal tracking-wide text-white/80">Your class</span>}
-                    {chosen && voted && <span className="absolute bottom-1.5 text-[0.65rem] tracking-wide">★ Your vote</span>}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-lg leading-tight font-medium">{name}</span>
+                      <span className={`mt-0.5 block text-sm leading-snug ${chosen ? "text-[#2a1a00]/75" : "text-white/70"}`}>{act}</span>
+                    </span>
+                    {mine && <span className="shrink-0 text-xs text-white/80">Your class</span>}
+                    {chosen && voted && <span className="shrink-0 text-xs font-medium">★ Your vote</span>}
                   </button>
                 </li>
               );
