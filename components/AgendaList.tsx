@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { ROUND } from "@/lib/ui";
 import { AGENDA, EVENT } from "@/lib/agenda";
+import { signOut } from "@/lib/auth";
 
 type Props = { open: boolean; index: number; onSelect: (i: number) => void; onClose: () => void };
 
@@ -51,6 +52,7 @@ export default function AgendaList({ open, index, onSelect, onClose }: Props) {
           <span aria-hidden className="text-[#f5eedc]">✦</span>
           <p className="mt-1 text-lg font-medium">{EVENT.date}</p>
           <p className="text-sm text-white/70">{EVENT.venue}</p>
+          <button onClick={signOut} className="mt-8 text-sm text-white/55 underline underline-offset-4">Sign out</button>
         </footer>
       </div>
     </section>

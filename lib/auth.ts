@@ -95,3 +95,15 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   apiToken = null; // the reused token was refused (clock skew, ended session): try once with a new one
   return apiFetch(path, init);
 }
+
+/** Forgets this phone's sign-in (e.g. someone used a number that isn't on the student list) and starts over. */
+export function signOut() {
+  localStorage.removeItem(KEY);
+  apiToken = null;
+  try {
+    sessionStorage.removeItem(DEV_KEY);
+  } catch {}
+  // a full reload, not router.push: it also drops what this tab remembered about the previous student
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign("/");
+}

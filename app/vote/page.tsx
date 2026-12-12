@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import LettersLink from "@/components/LettersLink";
 import SignedIn from "@/components/SignedIn";
-import { apiFetch } from "@/lib/auth";
+import { apiFetch, signOut } from "@/lib/auth";
 import { VOTE_CLASSES } from "@/lib/classes";
 
 // Opened by the host on /admin (stage "vote"): then it's all students see, besides their letters.
@@ -98,6 +98,7 @@ function Vote() {
         )}
         {state && !voted && pick && <p className="mt-3 text-center text-xs text-white/60">You can&apos;t change it after voting.</p>}
         <p role="alert" className="mt-3 min-h-5 text-center text-sm text-[#ffb4a8]">{error}</p>
+        <button onClick={signOut} className="mx-auto mt-10 block text-sm text-white/50 underline underline-offset-4">Not you? Sign out</button>
       </div>
     </main>
   );

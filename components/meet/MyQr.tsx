@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import QrCode from "@/components/QrCode";
+import { signOut } from "@/lib/auth";
 import type { Person } from "@/lib/game";
 
 type WakeLock = { release(): Promise<void> };
@@ -69,6 +70,7 @@ export default function MyQr({ me, token, validUntil, offline, onScan, onClose }
           )}
           <p className="mt-3 text-xl font-medium text-[#141a45]">{me.name}</p>
           {me.className && <p className="text-sm text-[#141a45]/60">{me.className}</p>}
+          <button onClick={signOut} className="mt-2 text-xs text-[#141a45]/55 underline underline-offset-4">Not you? Sign out</button>
         </div>
         <p role="status" className={`pulse-soft mt-6 min-h-5 text-sm ${offline ? "text-[#ffb4a8]" : "text-white/75"}`}>
           {offline ? "No connection. Reconnecting…" : old ? "" : "Waiting for the scan…"}
