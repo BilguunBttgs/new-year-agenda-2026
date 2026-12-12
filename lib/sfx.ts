@@ -178,67 +178,83 @@ export function playBoing() {
   glide(t + 0.1, 0.45, 0.3, "sine", 640, 210);
 }
 
-/** The ground shaking for `len` seconds: a deep rumble with things crashing in it. */
-export function playRumble(len: number) {
+/** A cartoon "meow": a tone rising and falling with a nasal filter. */
+export function playMeow() {
   if (!ready()) return;
   const c = ctx!;
   const t = c.currentTime;
-  noiseSweep(t, len, 0.9, "lowpass", 160, 70, 0.7);
-  const low = c.createOscillator();
-  low.frequency.value = 38;
-  const tremolo = c.createOscillator();
-  tremolo.frequency.value = 9;
-  const depth = c.createGain();
-  depth.gain.value = 0.25;
+  const osc = c.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(420, t);
+  osc.frequency.exponentialRampToValueAtTime(820, t + 0.18);
+  osc.frequency.exponentialRampToValueAtTime(480, t + 0.55);
+  const nose = c.createBiquadFilter();
+  nose.type = "bandpass";
+  nose.frequency.setValueAtTime(900, t);
+  nose.frequency.exponentialRampToValueAtTime(1800, t + 0.2);
+  nose.frequency.exponentialRampToValueAtTime(700, t + 0.55);
+  nose.Q.value = 4;
   const g = c.createGain();
-  env(g, t, 0.5, len);
-  tremolo.connect(depth).connect(g.gain);
-  low.connect(g).connect(out);
-  low.start(t);
-  tremolo.start(t);
-  low.stop(t + len + 0.05);
-  tremolo.stop(t + len + 0.05);
-  for (let i = 0; i < 6; i++) noiseSweep(t + 0.2 + i * (len / 7) + Math.random() * 0.1, 0.18, 0.25, "bandpass", 900, 300, 1.2);
+  env(g, t, 0.3, 0.6);
+  osc.connect(nose).connect(g).connect(out);
+  osc.start(t);
+  osc.stop(t + 0.65);
 }
 
-/** A lightning crack, then thunder rolling away. */
-export function playThunder() {
-  if (!ready()) return;
-  const t = ctx!.currentTime;
-  noiseSweep(t, 0.25, 0.9, "highpass", 2500, 600);
-  noiseSweep(t + 0.05, 2.4, 0.8, "lowpass", 900, 60, 0.6);
-  glide(t + 0.05, 1.2, 0.5, "sine", 90, 30);
-}
-
-/** A wall of snow coming down: a long, growing roar. */
-export function playRoar(len: number) {
-  if (!ready()) return;
-  const t = ctx!.currentTime;
-  noiseSweep(t, len, 0.9, "lowpass", 300, 120, 0.8);
-  noiseSweep(t + 0.2, len * 0.8, 0.35, "bandpass", 500, 1600, 0.9);
-}
-
-/** A tornado: wind howling with a whistle on top. */
-export function playHowl(len: number) {
+/** A sheep's "baa": a bleat wobbling fast. */
+export function playBaa() {
   if (!ready()) return;
   const c = ctx!;
   const t = c.currentTime;
-  noiseSweep(t, len * 0.5, 0.6, "bandpass", 300, 1300, 2);
-  noiseSweep(t + len * 0.45, len * 0.55, 0.6, "bandpass", 1300, 250, 2);
-  const whistle = c.createOscillator();
-  whistle.frequency.setValueAtTime(700, t);
-  whistle.frequency.linearRampToValueAtTime(1150, t + len * 0.5);
-  whistle.frequency.linearRampToValueAtTime(600, t + len);
-  const vibrato = c.createOscillator();
-  vibrato.frequency.value = 6;
+  const osc = c.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(300, t);
+  osc.frequency.linearRampToValueAtTime(260, t + 0.7);
+  const bleat = c.createOscillator();
+  bleat.frequency.value = 22;
   const depth = c.createGain();
-  depth.gain.value = 30;
-  vibrato.connect(depth).connect(whistle.frequency);
+  depth.gain.value = 18;
+  bleat.connect(depth).connect(osc.frequency);
+  const mouth = c.createBiquadFilter();
+  mouth.type = "bandpass";
+  mouth.frequency.value = 1100;
+  mouth.Q.value = 2;
   const g = c.createGain();
-  env(g, t, 0.06, len);
-  whistle.connect(g).connect(out);
-  whistle.start(t);
-  vibrato.start(t);
-  whistle.stop(t + len + 0.05);
-  vibrato.stop(t + len + 0.05);
+  env(g, t, 0.35, 0.75);
+  osc.connect(mouth).connect(g).connect(out);
+  osc.start(t);
+  bleat.start(t);
+  osc.stop(t + 0.8);
+  bleat.stop(t + 0.8);
+}
+
+/** Something round and woolly hitting the wheel. */
+export function playBonk() {
+  if (!ready()) return;
+  const t = ctx!.currentTime;
+  glide(t, 0.22, 0.6, "sine", 320, 110);
+  noiseSweep(t, 0.12, 0.3, "lowpass", 1500, 300);
+}
+
+/** Two short barks. */
+export function playWoof() {
+  if (!ready()) return;
+  const t = ctx!.currentTime;
+  [0, 0.22].forEach((at) => {
+    glide(t + at, 0.14, 0.4, "square", 260, 150);
+    noiseSweep(t + at, 0.1, 0.25, "bandpass", 900, 400, 1.5);
+  });
+}
+
+/** A little bird chirping. */
+export function playChirp() {
+  if (!ready()) return;
+  const t = ctx!.currentTime;
+  [0, 0.12, 0.3].forEach((at, i) => glide(t + at, 0.09, 0.12, "sine", 2600 + i * 300, 4200 + i * 200));
+}
+
+/** A quick swipe through the air. */
+export function playSwish() {
+  if (!ready()) return;
+  noiseSweep(ctx!.currentTime, 0.25, 0.35, "bandpass", 800, 3200, 1.2);
 }

@@ -258,15 +258,14 @@ body {
 @keyframes late { from { opacity: 0; } }
 .late { animation: late 0.3s ease 0.5s both; }
 
-/* Lucky Draw disaster: a hazard-tape warning sweeps across the bottom of the screen */
-.hazard-stripes { background: repeating-linear-gradient(-45deg, #1a1200 0 22px, #ffcc33 22px 44px); }
-@keyframes hazard-in {
-  from { transform: translateX(110%) rotate(-5deg); }
-  to { transform: rotate(-5deg); }
+/* Lucky Draw: the animal's caption pops up beside the wheel */
+@keyframes label-pop {
+  from { opacity: 0; transform: translateY(14px) scale(0.7); }
+  60% { opacity: 1; transform: scale(1.06); }
 }
-.hazard { animation: hazard-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.label-pop { animation: label-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .figure-in, .ring-done, .confetti, .hazard, .code-shake, .caret-blink { animation: none; }
+  .figure-in, .ring-done, .confetti, .label-pop, .code-shake, .caret-blink { animation: none; }
   .confetti { display: none; }
 }
