@@ -245,7 +245,14 @@ body {
   to { transform: translate3d(var(--dx), 110vh, 0) rotate(900deg); }
 }
 
+/* a Lucky Draw twist's caption pops onto the wheel */
+@keyframes caption-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.7); }
+  60% { opacity: 1; transform: scale(1.08); }
+}
+.caption-pop { animation: caption-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .figure-in, .ring-done, .confetti { animation: none; }
+  .figure-in, .ring-done, .confetti, .caption-pop { animation: none; }
   .confetti { display: none; }
 }

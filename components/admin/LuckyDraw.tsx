@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PRIZE_TWISTS, type TwistId } from "@/components/admin/twists";
 import Wheel from "@/components/admin/Wheel";
 import WinnerCard from "@/components/admin/WinnerCard";
 import { GOAL, PRIZES, type Draw, type DrawState, type Person } from "@/lib/game";
@@ -18,7 +19,7 @@ const SPIN_ERRORS: Record<string, string> = {
 export default function LuckyDraw({ onBack, onSignedOut }: { onBack: () => void; onSignedOut: () => void }) {
   const [data, setData] = useState<DrawState | null>(null);
   const [error, setError] = useState("");
-  const [spin, setSpin] = useState<{ draw: Draw; pool: Person[]; key: number } | null>(null);
+  const [spin, setSpin] = useState<{ draw: Draw; pool: Person[]; key: number; twist: TwistId | null } | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [winner, setWinner] = useState<Draw | null>(null);
   const [skipping, setSkipping] = useState(false);
@@ -44,14 +45,15 @@ export default function LuckyDraw({ onBack, onSignedOut }: { onBack: () => void;
     };
   }, [load, busy]);
 
+  /** respin: after "Not here", a plain spin (the room already saw this prize's twist). */
   const spinFor = useCallback(
-    async (prize: number) => {
+    async (prize: number, respin = false) => {
       unlockSfx(); // ticks and fanfare need a tap first
       setSpinning(true);
       setError("");
       const res = await fetch("/api/admin/draw", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ prize }) }).catch(() => null);
       const body = await res?.json().catch(() => null);
-      if (res?.ok && body) return setSpin({ draw: body.draw, pool: body.pool, key: Date.now() });
+      if (res?.ok && body) return setSpin({ draw: body.draw, pool: body.pool, key: Date.now(), twist: respin ? null : PRIZE_TWISTS[prize - 1] ?? null });
       setSpinning(false);
       setSpin(null); // a failed respin must not leave the skipped student's name above the wheel
       if (res?.status === 401) return onSignedOut();
@@ -76,7 +78,7 @@ export default function LuckyDraw({ onBack, onSignedOut }: { onBack: () => void;
     if (!res?.ok) return setError("Couldn't skip them. Try again.");
     setData(await res.json());
     setWinner(null);
-    spinFor(winner.prize);
+    spinFor(winner.prize, true);
   }
 
   function closeWinner() {
@@ -92,7 +94,7 @@ export default function LuckyDraw({ onBack, onSignedOut }: { onBack: () => void;
     setClearing(null);
   }
 
-  const target = useMemo(() => (spin ? { id: spin.draw.person.id, key: spin.key } : null), [spin]);
+  const target = useMemo(() => (spin ? { id: spin.draw.person.id, key: spin.key, twist: spin.twist } : null), [spin]);
 
   if (!data) {
     return (
@@ -106,7 +108,7 @@ export default function LuckyDraw({ onBack, onSignedOut }: { onBack: () => void;
   const next = Array.from({ length: PRIZES }, (_, i) => i + 1).find((p) => !won.has(p)) ?? null;
 
   return (
-    <main className="sky min-h-dvh px-5 pb-[calc(env(safe-area-inset-bottom)+2rem)] text-white lg:px-10">
+    <main className="sky min-h-dvh overflow-x-hidden px-5 pb-[calc(env(safe-area-inset-bottom)+2rem)] text-white lg:px-10">
       <header className="flex items-center gap-3 pt-4">
         <button onClick={onBack} aria-label="Back to admin" className={ROUND}>
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

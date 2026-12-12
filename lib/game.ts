@@ -1,6 +1,6 @@
 // Icebreaker game: meet GOAL students from other classes. Each meeting is one QR scan and counts for both,
 // then both wait LOCK_MS before their next one. Everyone who reaches GOAL is in the Lucky Draw for PRIZES prizes.
-export const GOAL = 5;
+export const GOAL = 7;
 export const LOCK_MS = 2 * 60_000;
 export const PRIZES = 5;
 

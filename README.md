@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Icebreaker game (`/meet`) and Lucky Draw (`/admin`)
 
-Students meet 5 students from other classes. Each meeting is one QR scan (in-app camera, or the phone's own camera app) and counts for both; then both wait 2 minutes. Everyone who meets 5 is in the Lucky Draw: `/admin` (secret code) spins 5 prizes among them.
+Students meet 7 students from other classes (`GOAL` in `lib/game.ts`). Each meeting is one QR scan (in-app camera, or the phone's own camera app) and counts for both; then both wait 2 minutes. Everyone who meets 7 is in the Lucky Draw: `/admin` (secret code) spins 5 prizes among them.
 
 `/admin` runs the evening: **Students see now** switches every phone between the agenda (`/`), the game (`/meet`) and the vote (`/vote`) within ~10 s, no reload needed (letters stay open except during the game; meetings only count while the game is on). **Show QR** puts the site's QR on the big screen: it always opens what's on now.
 
