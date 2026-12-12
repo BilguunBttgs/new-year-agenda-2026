@@ -245,6 +245,19 @@ body {
   to { transform: translate3d(var(--dx), 110vh, 0) rotate(900deg); }
 }
 
+/* sign-in: a wrong code shakes the boxes; the empty box being typed in shows a blinking caret */
+@keyframes code-shake {
+  20%, 60% { transform: translateX(-9px); }
+  40%, 80% { transform: translateX(9px); }
+}
+.code-shake { animation: code-shake 0.4s ease; }
+@keyframes caret-blink { 50% { opacity: 0; } }
+.caret-blink { animation: caret-blink 1s steps(1) infinite; }
+
+/* shows only if a wait lasts: a quick load never flashes a spinner */
+@keyframes late { from { opacity: 0; } }
+.late { animation: late 0.3s ease 0.5s both; }
+
 /* a Lucky Draw twist's caption pops onto the wheel */
 @keyframes caption-pop {
   from { opacity: 0; transform: translateY(10px) scale(0.7); }
@@ -253,6 +266,6 @@ body {
 .caption-pop { animation: caption-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .figure-in, .ring-done, .confetti, .caption-pop { animation: none; }
+  .figure-in, .ring-done, .confetti, .caption-pop, .code-shake, .caret-blink { animation: none; }
   .confetti { display: none; }
 }

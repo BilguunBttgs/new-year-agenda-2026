@@ -5,8 +5,9 @@ const AUTH = process.env.NEXT_PUBLIC_AUTH_ORIGIN ?? "https://auth.pinecone.mn";
 const APP = process.env.NEXT_PUBLIC_AUTH_APP ?? "student-web";
 const KEY = "pinecone-session";
 
+/** code: the auth service's answer (wrong_code, code_expired, too_many, sms_failed, bad_phone…) or "network". */
 export class AuthError extends Error {
-  constructor(public code: string, public triesLeft?: number) {
+  constructor(public code: string, public triesLeft?: number, public retryAfter?: number) {
     super(code);
   }
 }
@@ -18,7 +19,7 @@ async function post(path: string, body: object) {
     body: JSON.stringify(body),
   }).catch(() => null);
   const data = await res?.json().catch(() => ({}));
-  if (!res?.ok) throw new AuthError(String(data?.code ?? data?.error ?? (res ? res.status : "network")), data?.triesLeft);
+  if (!res?.ok) throw new AuthError(String(data?.code ?? data?.error ?? (res ? res.status : "network")), data?.triesLeft, data?.retryAfter);
   return data;
 }
 
@@ -44,14 +45,15 @@ export function devStudent() {
   return sessionStorage.getItem(DEV_KEY);
 }
 
-/** true only when the auth service confirms the stored session; an ended one is forgotten. */
+/** true when there's a session the auth service doesn't refuse; an ended one is forgotten. */
 export async function checkSession() {
   if (devStudent()) return true;
   const token = sessionToken();
   if (!token) return false;
   const res = await fetch(AUTH + "/auth/session", { headers: { authorization: `Bearer ${token}` } }).catch(() => null);
   if (res?.status === 401) localStorage.removeItem(KEY);
-  return !!res?.ok;
+  // no answer (weak Wi-Fi): keep the student in; asking them to sign in again would fail the same way
+  return res ? res.ok : true;
 }
 
 // The 5-minute API token is reused until 30 s before it ends: pages that poll (the icebreaker game) would otherwise

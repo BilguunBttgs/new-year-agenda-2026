@@ -31,7 +31,7 @@ export default function SignedIn({ page, children, agendaMenu = true }: { page: 
     if ((switched || !pageOpen(page, stage)) && window.location.pathname !== STAGE_PATH[stage]) router.replace(STAGE_PATH[stage]);
   }, [signedIn, stage, page, router]);
 
-  if (signedIn === null || snapshot === "loading") return null;
+  if (signedIn === null || snapshot === "loading") return <Waiting />;
   if (!signedIn) return <Login onDone={() => setSignedIn(true)} />;
   if (stage && !pageOpen(page, stage)) return <Moving stage={stage} />;
   return (
@@ -39,6 +39,15 @@ export default function SignedIn({ page, children, agendaMenu = true }: { page: 
       {children}
       {agendaMenu && <AgendaMenu />}
     </>
+  );
+}
+
+/** Checking the sign-in and the stage: blank for a quick load, a spinner if it takes a while (venue Wi-Fi). */
+function Waiting() {
+  return (
+    <main className="sky grid min-h-dvh place-items-center">
+      <span role="status" aria-label="Loading" className="late size-8 animate-spin rounded-full border-[3px] border-white/25 border-t-white" />
+    </main>
   );
 }
 
