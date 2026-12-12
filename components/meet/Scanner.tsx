@@ -23,7 +23,7 @@ async function makeDetector(): Promise<Detect> {
   return async (video) => {
     const side = Math.min(video.videoWidth, video.videoHeight);
     if (!ctx || !side) return null;
-    const size = Math.min(side, 640);
+    const size = Math.min(side, 480); // small enough to decode several times a second on an older iPhone
     canvas.width = canvas.height = size;
     ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, size, size);
     return jsQR(ctx.getImageData(0, 0, size, size).data, size, size, { inversionAttempts: "dontInvert" })?.data || null;
@@ -42,7 +42,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** Full-screen camera with a square to aim at. Reads a QR about 7 times a second. */
+/** Full-screen camera with a square to aim at. Reads a QR as often as the phone can decode it. */
 export default function Scanner({ onRead, checking, error, onRetry, onShowQr, onClose }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const [camera, setCamera] = useState<Camera>("starting");
@@ -87,7 +87,7 @@ export default function Scanner({ onRead, checking, error, onRetry, onShowQr, on
             read.current(text);
           }
         }
-        timer = window.setTimeout(loop, 140);
+        timer = window.setTimeout(loop, 30); // try again almost at once: each try is a chance to catch a sharp frame
       };
       loop();
     }

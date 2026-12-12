@@ -20,8 +20,8 @@ const isOld = (validUntil: number) => Date.now() > validUntil - MARGIN_MS;
 
 /** The student's QR, big on white, for a friend to scan. Keeps the screen awake while it's open. */
 export default function MyQr({ me, token, validUntil, offline, onScan, onClose }: Props) {
-  // a link, so a friend whose in-game camera won't work can scan it with the phone's own camera app
-  const link = `${window.location.origin}/meet?c=${token}`;
+  // only the token, not a /meet?c= address: a short QR has big squares, and a phone reads it off another phone's
+  // screen much faster (the in-game scanner takes either)
   const [old, setOld] = useState(() => isOld(validUntil));
 
   useEffect(() => {
@@ -58,14 +58,14 @@ export default function MyQr({ me, token, validUntil, offline, onScan, onClose }
       <div className="flex w-full flex-1 flex-col items-center justify-center">
         <div className="rise rounded-[28px] bg-white p-4 pb-5 text-center shadow-[0_24px_60px_-12px_rgb(0_0_0/0.6)]">
           {old ? (
-            <div role="status" className="grid size-[min(72vw,300px,46svh)] place-items-center text-[#141a45]">
+            <div role="status" className="grid size-[min(82vw,360px,50svh)] place-items-center text-[#141a45]">
               <span className="flex flex-col items-center gap-3 text-sm">
                 <span className="size-8 animate-spin rounded-full border-[3px] border-[#141a45]/15 border-t-[#141a45]" />
                 Refreshing your QR…
               </span>
             </div>
           ) : (
-            <QrCode text={link} label={`Game QR of ${me.name}`} className="size-[min(72vw,300px,46svh)]" />
+            <QrCode text={token} label={`Game QR of ${me.name}`} className="size-[min(82vw,360px,50svh)]" />
           )}
           <p className="mt-3 text-xl font-medium text-[#141a45]">{me.name}</p>
           {me.className && <p className="text-sm text-[#141a45]/60">{me.className}</p>}
