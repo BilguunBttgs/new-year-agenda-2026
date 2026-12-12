@@ -29,6 +29,8 @@ export function refusalText(r: MeetRefusal) {
       return `${r.name} just met someone. Try again in ${clock(r.lockMs ?? 0)}.`;
     case "read_only":
       return "This account can't play.";
+    case "game_closed":
+      return "The game has ended.";
     case "sign_in_required":
       return LOAD_ERRORS.sign_in_required;
     case "network":

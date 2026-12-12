@@ -8,7 +8,7 @@ import { setSfxMuted, unlockSfx } from "@/lib/sfx";
 import Progress from "@/components/Progress";
 import AgendaList, { ListIcon, NightSky } from "@/components/AgendaList";
 import SignedIn from "@/components/SignedIn";
-import Link from "next/link";
+import LettersLink from "@/components/LettersLink";
 import { ROUND } from "@/lib/ui";
 
 const SnowGlobe = dynamic(() => import("@/components/SnowGlobe"), {
@@ -31,7 +31,7 @@ type MotionPermission = { requestPermission?: () => Promise<string> };
 
 export default function Page() {
   return (
-    <SignedIn agendaMenu={false /* Home has its own, wired to the globe */}>
+    <SignedIn page="agenda" agendaMenu={false /* Home has its own, wired to the globe */}>
       <Home />
     </SignedIn>
   );
@@ -127,16 +127,7 @@ function Home() {
           </svg>
         </RoundButton>
         <div className="flex gap-2">
-        {/* labelled pill, not a bare icon: the pen alone doesn't say what it does */}
-        <Link href="/resolution"
-          className="flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#ffe08a] to-[#ffb547] pr-4 pl-3.5 text-sm font-medium text-[#2a1a00] shadow-[0_0_20px_rgb(255_200_90/0.45)] active:scale-95">
-          {/* pen */}
-          <svg viewBox="0 0 24 24" className="size-4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
-            <path d="m13.5 6.5 4 4" />
-          </svg>
-          Letter to 2027
-        </Link>
+        <LettersLink />
         <RoundButton label={showAll ? "Close agenda" : "Show all agenda"} onClick={() => {
           if (busy.current) closeReveal(); // a reveal is running or showing: cancel/dismiss it like Continue first
           setShowAll(!showAll);

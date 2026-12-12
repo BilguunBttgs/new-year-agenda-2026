@@ -1,6 +1,7 @@
 import { getDb, studentFrom } from "@/lib/server/student";
 import { findStudent, forBrowser, meetState, recordMeeting } from "@/lib/server/meet";
 import { readMeetToken } from "@/lib/server/sign";
+import { currentStage } from "@/lib/server/stage";
 
 const error = (status: number, code: string, extra: object = {}) => Response.json({ code, ...extra }, { status });
 const NO_STORE = { "cache-control": "no-store" };
@@ -21,6 +22,8 @@ export async function POST(req: Request) {
   if (me.readOnly) return error(403, "read_only");
   const { db, env } = getDb();
   if (!env.GAME_SECRET) return error(503, "not_configured");
+  // meetings count only while the host has the game on: the Lucky Draw pool stops growing when it ends
+  if ((await currentStage(db)) !== "meet") return error(423, "game_closed");
 
   const body = await req.json().catch(() => null);
   const now = Date.now();

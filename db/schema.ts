@@ -42,6 +42,13 @@ export const newYearDraw = sqliteTable("newYearDraw", {
   createdAt: integer("created_at").notNull(), // ms
 });
 
+/** Ours: created by db/0003_stage.sql. Small settings the admin changes live; key 'stage' = what students see. */
+export const newYearSetting = sqliteTable("newYearSetting", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at").notNull(), // ms
+});
+
 /** Owned by pinecone-ai-monorepo apps/pinebaatars/api: only the columns we read. Never write here. */
 export const students = sqliteTable("students", {
   id: text("id").primaryKey(),

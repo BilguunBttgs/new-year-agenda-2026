@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import SignedIn from "@/components/SignedIn";
 import { apiFetch } from "@/lib/auth";
+import { isStage, STAGE_PATH } from "@/lib/stage";
 import { ROUND } from "@/lib/ui";
+import { useStage } from "@/lib/useStage";
 
 const MAX = 500; // same cap as the API
 type Resolution = { id: string; resolution: string; createdAt: string };
 
 export default function Page() {
   return (
-    <SignedIn>
+    <SignedIn page="letters">
       <Resolutions />
     </SignedIn>
   );
@@ -19,8 +21,30 @@ export default function Page() {
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" });
 
+// The note being written is kept on the phone: the host switching stages (everyone's phone moves) or a reload
+// mustn't lose it.
+const DRAFT = "letter-draft";
+const readDraft = () => {
+  try {
+    return localStorage.getItem(DRAFT) ?? "";
+  } catch {
+    return "";
+  }
+};
+const keepDraft = (text: string) => {
+  try {
+    if (text) localStorage.setItem(DRAFT, text);
+    else localStorage.removeItem(DRAFT);
+  } catch {}
+};
+
 function Resolutions() {
-  const [text, setText] = useState("");
+  const [text, setTextState] = useState(readDraft);
+  const setText = (value: string) => {
+    setTextState(value);
+    keepDraft(value);
+  };
+  const stage = useStage();
   const [saved, setSaved] = useState<Resolution[] | null>(null); // null = loading
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -54,7 +78,7 @@ function Resolutions() {
   return (
     <main className="sky relative min-h-dvh overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+2rem)]">
       <header className="relative z-10 flex items-center px-4 pt-4">
-        <Link href="/" aria-label="Back to the snow globe" className={ROUND}>
+        <Link href={isStage(stage) ? STAGE_PATH[stage] : "/"} aria-label="Back" className={ROUND}>
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M15 5l-7 7 7 7" />
           </svg>

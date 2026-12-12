@@ -1,16 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import LettersLink from "@/components/LettersLink";
 import SignedIn from "@/components/SignedIn";
 import { apiFetch } from "@/lib/auth";
 import { VOTE_CLASSES } from "@/lib/classes";
-import { ROUND } from "@/lib/ui";
 
-// Not linked from anywhere yet: open /vote directly.
+// Opened by the host on /admin (stage "vote"): then it's all students see, besides their letters.
 export default function Page() {
   return (
-    <SignedIn>
+    <SignedIn page="vote" agendaMenu={false}>
       <Vote />
     </SignedIn>
   );
@@ -55,15 +54,11 @@ function Vote() {
 
   return (
     <main className="sky relative min-h-dvh overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-      <header className="relative z-10 flex items-center px-4 pt-4">
-        <Link href="/" aria-label="Back to the snow globe" className={ROUND}>
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </Link>
+      <header className="relative z-10 flex items-center justify-end px-4 pt-4">
+        <LettersLink />
       </header>
 
-      <div className="mx-auto w-full max-w-md px-5">
+      <div className="mx-auto w-full max-w-md px-5 pt-4">
         <h1 className="rise text-center text-[#f5eedc] drop-shadow-sm">
           <span className="font-display block text-[clamp(1.6rem,7vw,2.4rem)] leading-none">Best class</span>
           <span className="font-display block text-[clamp(2.6rem,13vw,4.2rem)] leading-[1.05]">Performance</span>

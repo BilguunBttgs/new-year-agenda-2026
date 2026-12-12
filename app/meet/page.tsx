@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import SignedIn from "@/components/SignedIn";
 import ActionBar from "@/components/meet/ActionBar";
@@ -9,22 +8,23 @@ import NewFriend from "@/components/meet/NewFriend";
 import Ring, { friendColor } from "@/components/meet/Ring";
 import Scanner from "@/components/meet/Scanner";
 import { refusalText, useMeet } from "@/components/meet/useMeet";
-import { useBackCloses, useView } from "@/components/meet/useView";
+import { useBackCloses, useUrlView } from "@/lib/useUrlView";
 import { GOAL, initial, tokenFrom, type Friend } from "@/lib/game";
 import { unlockSfx } from "@/lib/sfx";
-import { ROUND } from "@/lib/ui";
 
-// The icebreaker game. Not linked from the globe page: the host shows its QR from /admin ("Game QR").
+// The icebreaker game. Opened by the host on /admin (stage "meet"): then it's all students see, so no menu or links out.
 export default function Page() {
   return (
-    <SignedIn>
+    <SignedIn page="meet" agendaMenu={false}>
       <MeetGame />
     </SignedIn>
   );
 }
 
+const VIEWS = ["qr", "scan"] as const;
+
 function MeetGame() {
-  const { view, open, close } = useView();
+  const { view, open, close } = useUrlView(VIEWS);
   const { state, loadError, offline, celebration, dismiss, fresh, lockLeft, tokenUntil, scan } = useMeet(view === "qr");
   const [checking, setChecking] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -51,7 +51,7 @@ function MeetGame() {
     const url = new URL(window.location.href);
     const token = tokenFrom(url.searchParams.get("c") ?? "");
     url.searchParams.delete("c"); // a reload must not send it again
-    window.history.replaceState({ meetView: !!window.history.state?.meetView }, "", url);
+    window.history.replaceState({ urlView: !!window.history.state?.urlView }, "", url);
     (token ? scan(token) : Promise.resolve({ code: "qr_invalid" })).then((refused) => {
       setLinkChecking(false);
       setLinkError(refused ? refusalText(refused) : null);
@@ -83,15 +83,7 @@ function MeetGame() {
 
   return (
     <main className="sky relative min-h-dvh overflow-x-hidden pb-44">
-      <header className="relative z-10 flex items-center px-4 pt-4">
-        <Link href="/" aria-label="Back to the snow globe" className={ROUND}>
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </Link>
-      </header>
-
-      <div className="mx-auto w-full max-w-md px-5">
+      <div className="mx-auto w-full max-w-md px-5 pt-[calc(env(safe-area-inset-top)+2rem)]">
         <Title done={done} />
         <div className="mt-4">
           <Ring friends={friends} fresh={fresh} loading={!state} />
