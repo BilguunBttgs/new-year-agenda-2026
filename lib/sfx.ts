@@ -158,22 +158,6 @@ function glide(at: number, len: number, peak: number, type: OscillatorType, from
 
 const ready = () => ctx && ctx.state === "running";
 
-/** A gust of wind: noise swelling up through a rising, then falling band. */
-export function playWhoosh() {
-  if (!ready()) return;
-  const t = ctx!.currentTime;
-  noiseSweep(t, 0.8, 0.5, "bandpass", 260, 1500, 0.9);
-  noiseSweep(t + 0.6, 1.1, 0.4, "bandpass", 1500, 320, 0.9);
-}
-
-/** Something soft and heavy hitting the wheel (snowball). */
-export function playThud() {
-  if (!ready()) return;
-  const t = ctx!.currentTime;
-  glide(t, 0.32, 0.7, "sine", 150, 42);
-  noiseSweep(t, 0.3, 0.45, "lowpass", 1400, 180);
-}
-
 /** A little waddling step. */
 export function playStep() {
   if (!ready()) return;
@@ -194,52 +178,67 @@ export function playBoing() {
   glide(t + 0.1, 0.45, 0.3, "sine", 640, 210);
 }
 
-/** A drumroll building up over `len` seconds. */
-export function playDrumroll(len: number) {
-  if (!ready()) return;
-  const t = ctx!.currentTime;
-  for (let s = 0; s < len; s += 0.045) noiseSweep(t + s, 0.06, 0.05 + 0.22 * (s / len), "bandpass", 240, 160, 0.8);
-}
-
-/** A wooden creak: the wheel slipping one more notch. */
-export function playCreak() {
+/** The ground shaking for `len` seconds: a deep rumble with things crashing in it. */
+export function playRumble(len: number) {
   if (!ready()) return;
   const c = ctx!;
   const t = c.currentTime;
-  const osc = c.createOscillator();
-  osc.type = "sawtooth";
-  osc.frequency.setValueAtTime(70, t);
-  osc.frequency.linearRampToValueAtTime(115, t + 0.9);
-  const wobble = c.createOscillator();
-  wobble.frequency.value = 23;
+  noiseSweep(t, len, 0.9, "lowpass", 160, 70, 0.7);
+  const low = c.createOscillator();
+  low.frequency.value = 38;
+  const tremolo = c.createOscillator();
+  tremolo.frequency.value = 9;
   const depth = c.createGain();
-  depth.gain.value = 25;
-  wobble.connect(depth).connect(osc.frequency);
-  const band = c.createBiquadFilter();
-  band.type = "bandpass";
-  band.frequency.value = 900;
-  band.Q.value = 5;
+  depth.gain.value = 0.25;
   const g = c.createGain();
-  env(g, t, 0.28, 0.95);
-  osc.connect(band).connect(g).connect(out);
-  osc.start(t);
-  wobble.start(t);
-  osc.stop(t + 1);
-  wobble.stop(t + 1);
+  env(g, t, 0.5, len);
+  tremolo.connect(depth).connect(g.gain);
+  low.connect(g).connect(out);
+  low.start(t);
+  tremolo.start(t);
+  low.stop(t + len + 0.05);
+  tremolo.stop(t + len + 0.05);
+  for (let i = 0; i < 6; i++) noiseSweep(t + 0.2 + i * (len / 7) + Math.random() * 0.1, 0.18, 0.25, "bandpass", 900, 300, 1.2);
 }
 
-/** Chimes running up: a shooting star. */
-export function playSparkleRise() {
+/** A lightning crack, then thunder rolling away. */
+export function playThunder() {
   if (!ready()) return;
   const t = ctx!.currentTime;
-  [...CHIME, ...CHIME.map((f) => f * 2)].forEach((f, i) => glide(t + i * 0.07, 0.35, 0.08, "sine", f, f * 1.01));
+  noiseSweep(t, 0.25, 0.9, "highpass", 2500, 600);
+  noiseSweep(t + 0.05, 2.4, 0.8, "lowpass", 900, 60, 0.6);
+  glide(t + 0.05, 1.2, 0.5, "sine", 90, 30);
 }
 
-/** A firework bursting. */
-export function playBoom() {
+/** A wall of snow coming down: a long, growing roar. */
+export function playRoar(len: number) {
   if (!ready()) return;
   const t = ctx!.currentTime;
-  glide(t, 0.6, 0.45, "sine", 110, 35);
-  noiseSweep(t, 0.9, 0.35, "lowpass", 2600, 200);
-  for (let i = 0; i < 7; i++) noiseSweep(t + 0.25 + i * 0.07 + Math.random() * 0.05, 0.05, 0.08, "highpass", 3000, 6000);
+  noiseSweep(t, len, 0.9, "lowpass", 300, 120, 0.8);
+  noiseSweep(t + 0.2, len * 0.8, 0.35, "bandpass", 500, 1600, 0.9);
+}
+
+/** A tornado: wind howling with a whistle on top. */
+export function playHowl(len: number) {
+  if (!ready()) return;
+  const c = ctx!;
+  const t = c.currentTime;
+  noiseSweep(t, len * 0.5, 0.6, "bandpass", 300, 1300, 2);
+  noiseSweep(t + len * 0.45, len * 0.55, 0.6, "bandpass", 1300, 250, 2);
+  const whistle = c.createOscillator();
+  whistle.frequency.setValueAtTime(700, t);
+  whistle.frequency.linearRampToValueAtTime(1150, t + len * 0.5);
+  whistle.frequency.linearRampToValueAtTime(600, t + len);
+  const vibrato = c.createOscillator();
+  vibrato.frequency.value = 6;
+  const depth = c.createGain();
+  depth.gain.value = 30;
+  vibrato.connect(depth).connect(whistle.frequency);
+  const g = c.createGain();
+  env(g, t, 0.06, len);
+  whistle.connect(g).connect(out);
+  whistle.start(t);
+  vibrato.start(t);
+  whistle.stop(t + len + 0.05);
+  vibrato.stop(t + len + 0.05);
 }

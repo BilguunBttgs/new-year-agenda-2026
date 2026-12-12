@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { TWISTS, TwistLayers, type TwistId, type TwistRun } from "@/components/admin/twists";
 import type { Person } from "@/lib/game";
 import { playTick } from "@/lib/sfx";
 
 // The Lucky Draw wheel: one slice per student in the draw. The server has already picked the winner; the wheel only
 // spins to them. With many names the slices get thin, so the name under the pointer is shown big above the wheel.
-// With a twist (components/admin/twists.tsx) the wheel first slows onto a neighbouring name, then the twist moves it
-// on to the winner.
+// With a twist (components/admin/twists.tsx) a "natural disaster" hits as it's settling on a neighbouring name and
+// knocks it on to the winner.
 const COLORS = ["#ffd36b", "#ff8fb8", "#7fe3c4", "#8ec5ff", "#c3a3ff", "#ffaa80"];
 const SPIN_MS = 8000; // a plain spin (a respin after "Not here")
-const TWIST_SPIN_MS = 7000; // the spin before a twist
+const TWIST_SPIN_MS = 7500; // the spin a twist interrupts
 const TURNS = 6;
 const R = 96;
 const NAMES_ON_SLICES = 24; // more than this and the slices are too thin to write on
@@ -34,15 +35,17 @@ type Props = {
   onEnd: () => void;
 };
 
+const noop = () => () => {};
+
 export default function Wheel({ pool, target, idleText, onEnd }: Props) {
   const svg = useRef<SVGSVGElement>(null);
+  const overlay = useRef<SVGSVGElement>(null);
+  const inBrowser = useSyncExternalStore(noop, () => true, () => false);
   const turning = useRef<SVGGElement>(null);
-  const body = useRef<SVGGElement>(null);
-  const pointer = useRef<SVGPathElement>(null);
   const name = useRef<HTMLParagraphElement>(null);
   const angle = useRef(0); // degrees, clockwise; slice i sits under the pointer when angle ≡ -i·step
   const ended = useRef(onEnd);
-  const [caption, setCaption] = useState<string | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
   const n = pool.length;
   const step = n ? 360 / n : 360;
 
@@ -67,45 +70,59 @@ export default function Wheel({ pool, target, idleText, onEnd }: Props) {
     if (winner < 0) return ended.current();
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const twist = target.twist && n > 1 && !reduce ? TWISTS[target.twist] : null;
+    const dir: 1 | -1 = twist?.dir ?? (Math.random() < 0.5 ? 1 : -1);
 
-    // The spin stops k slices short of (or past) the winner; the twist then moves the wheel those k slices.
+    // The spin heads for a slice k away from the winner; the twist strikes while it's settling there and moves the
+    // wheel those k slices on (or back), plus a whole turn for a tornado.
     const k = twist ? Math.max(1, Math.min(twist.slices(step), n - 1)) : 0;
-    const first = twist ? mod(winner + twist.dir * k, n) : winner;
-    const jitterFirst = (Math.random() - 0.5) * step * (twist ? 0.3 : 0.6); // a pause clearly inside that slice
+    const first = twist ? mod(winner + dir * k, n) : winner;
+    const jitterFirst = (Math.random() - 0.5) * step * (twist ? 0.3 : 0.6);
     const jitterWinner = (Math.random() - 0.5) * step * 0.6;
     const from = angle.current;
     const spinTo = from + TURNS * 360 + mod(-first * step + jitterFirst - from, 360);
-    const finalTo = twist ? spinTo + twist.dir * k * step - jitterFirst + jitterWinner : spinTo;
+    const twistTurn = twist ? dir * (k * step + (twist.extraTurn ? 360 : 0)) - jitterFirst + jitterWinner : 0;
     const spinMs = reduce ? 800 : twist ? TWIST_SPIN_MS : SPIN_MS;
-    const total = spinMs + (twist?.duration ?? 0);
+    const strikeAt = twist ? spinMs - twist.lead() : spinMs; // a random moment in the last slow crawl
+    const total = twist ? strikeAt + twist.duration : spinMs;
 
     const start = performance.now();
     let frame = 0;
     let shown = -1;
     let lastTick = 0;
     let run: TwistRun | null = null;
-    let captionState: "before" | "on" | "off" = "before";
+    let broken = false;
+    let bannerState: "before" | "on" | "off" = "before";
 
     const draw = (now: number) => {
       const t = now - start;
-      let a: number;
-      if (t < spinMs) a = from + (spinTo - from) * (1 - (1 - t / spinMs) ** 4); // fast start, long slow finish
-      else if (twist) {
-        const tt = t - spinMs;
-        a = spinTo + (finalTo - spinTo) * twist.ease(span(tt, ...twist.move));
-        const layer = svg.current?.querySelector<SVGGElement>(`[data-twist="${target.twist}"]`);
-        if (!run && layer && body.current && pointer.current) run = twist.start(layer, body.current, pointer.current);
-        run?.frame(tt, a - spinTo);
-        const [show, hide, text] = twist.caption;
-        if (captionState === "before" && tt >= show) {
-          captionState = "on";
-          setCaption(text);
+      let a = t < spinMs ? from + (spinTo - from) * (1 - (1 - t / spinMs) ** 4) : spinTo; // fast start, long slow finish
+      if (twist && t >= strikeAt) {
+        const tt = t - strikeAt;
+        const moved = twistTurn * twist.ease(span(tt, ...twist.move));
+        let wobble = 0;
+        // a broken effect must never stall the draw: the wheel still moves on to the winner without it
+        if (!broken) {
+          try {
+            if (!run) run = startTwist(twist, target.twist!, dir);
+            wobble = run?.frame(tt, a + moved - spinTo) || 0; // degrees the wheel has turned since the strike
+          } catch (error) {
+            console.error("Lucky Draw effect failed", error);
+            broken = true;
+            run?.stop();
+            run = null;
+          }
         }
-        if (captionState === "on" && tt >= hide) {
-          captionState = "off";
-          setCaption(null);
+        a += moved + wobble;
+        const [show, hide, text] = twist.banner;
+        if (bannerState === "before" && tt >= show) {
+          bannerState = "on";
+          setBanner(text);
         }
-      } else a = spinTo;
+        if (bannerState === "on" && tt >= hide) {
+          bannerState = "off";
+          setBanner(null);
+        }
+      }
 
       angle.current = a;
       turning.current?.setAttribute("transform", `rotate(${a.toFixed(3)})`);
@@ -122,7 +139,7 @@ export default function Wheel({ pool, target, idleText, onEnd }: Props) {
       if (t < total) frame = requestAnimationFrame(draw);
       else {
         run?.stop();
-        setCaption(null);
+        setBanner(null);
         if (name.current) name.current.textContent = label(pool[winner]);
         ended.current();
       }
@@ -132,6 +149,24 @@ export default function Wheel({ pool, target, idleText, onEnd }: Props) {
       cancelAnimationFrame(frame);
       run?.stop();
     };
+
+    /** Where the wheel is on screen now, for the disaster to aim at. */
+    function startTwist(t: NonNullable<typeof twist>, id: TwistId, d: 1 | -1) {
+      const layer = overlay.current?.querySelector<SVGGElement>(`[data-twist="${id}"]`);
+      const box = svg.current?.getBoundingClientRect();
+      if (!layer || !box) return null;
+      const scale = box.width / 208; // the wheel's viewBox is 208 wide
+      return t.start({
+        layer,
+        page: svg.current?.closest("main") ?? null,
+        cx: box.left + box.width / 2,
+        cy: box.top + box.height / 2,
+        r: 99 * scale,
+        w: window.innerWidth,
+        h: window.innerHeight,
+        dir: d,
+      });
+    }
   }, [target, pool, step, n]);
 
   return (
@@ -145,7 +180,7 @@ export default function Wheel({ pool, target, idleText, onEnd }: Props) {
       <div className="relative mb-8 aspect-square w-[min(90vw,50svh)] lg:w-[min(44vw,64svh)]">
         {/* overflow visible: the twists come in from beside and below the wheel */}
         <svg ref={svg} viewBox="-104 -104 208 208" className="size-full overflow-visible" role="img" aria-label={`Wheel with ${n} ${n === 1 ? "name" : "names"}`}>
-          <g ref={body}>
+          <g>
             <circle r="103" fill="#0b1030" />
             <g ref={turning}>
               {n === 0 ? (
@@ -171,17 +206,30 @@ export default function Wheel({ pool, target, idleText, onEnd }: Props) {
             <circle r="15" fill="#151b45" stroke="#ffd36b" strokeWidth="2.5" />
             <path d="M0 -8C.6 -1.9 1.9 -.6 8 0C1.9 .6 .6 1.9 0 8C-.6 1.9 -1.9 .6 -8 0C-1.9 -.6 -.6 -1.9 0 -8Z" fill="#ffd36b" />
             {n === 0 && <text y="34" textAnchor="middle" fontSize="9" fill="rgb(255 255 255 / 0.7)">No one yet</text>}
-            <path ref={pointer} d="M-8 -106L8 -106L0 -88Z" fill="#ffd36b" stroke="#0b1030" strokeWidth="1.5" strokeLinejoin="round" />
+            <path d="M-8 -106L8 -106L0 -88Z" fill="#ffd36b" stroke="#0b1030" strokeWidth="1.5" strokeLinejoin="round" />
           </g>
-          <TwistLayers />
         </svg>
-        {caption && (
-          <p key={caption} role="status"
-            className="caption-pop pointer-events-none absolute inset-x-0 top-[60%] mx-auto w-fit max-w-[90%] rounded-full bg-[#050816]/75 px-5 py-2 text-center text-[clamp(1.1rem,2.6vw,2rem)] font-medium whitespace-nowrap text-[#ffd36b] ring-1 ring-[#ffd36b]/50 backdrop-blur-md">
-            {caption}
-          </p>
-        )}
       </div>
+      {inBrowser &&
+        createPortal(
+          // outside <main>: an earthquake shakes the page, not the disaster drawn over it
+          <>
+            <svg ref={overlay} aria-hidden className="pointer-events-none fixed inset-0 z-40 size-full overflow-visible">
+              <TwistLayers />
+            </svg>
+            {banner && (
+              // across the right of the screen (the prize list), so the wheel, the name and the penguin stay in view
+              <div key={banner} role="status" className="hazard pointer-events-none fixed top-[42%] right-[-6vw] z-50 w-[60vw] max-lg:top-auto max-lg:bottom-[3svh] max-lg:w-[112vw]">
+                <div className="hazard-stripes h-3.5" />
+                <p className="bg-[#ffcc33] py-[1.4svh] text-center text-[clamp(2rem,4.8vw,5rem)] leading-none font-medium tracking-[0.04em] whitespace-nowrap text-[#1a1200] uppercase">
+                  {banner}
+                </p>
+                <div className="hazard-stripes h-3.5" />
+              </div>
+            )}
+          </>,
+          document.body,
+        )}
     </div>
   );
 }

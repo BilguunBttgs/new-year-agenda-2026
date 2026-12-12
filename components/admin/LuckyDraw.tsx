@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PRIZE_TWISTS, type TwistId } from "@/components/admin/twists";
+import { twistFor, type TwistId } from "@/components/admin/twists";
 import Wheel from "@/components/admin/Wheel";
 import WinnerCard from "@/components/admin/WinnerCard";
 import { GOAL, PRIZES, type Draw, type DrawState, type Person } from "@/lib/game";
@@ -53,7 +53,7 @@ export default function LuckyDraw({ onBack, onSignedOut }: { onBack: () => void;
       setError("");
       const res = await fetch("/api/admin/draw", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ prize }) }).catch(() => null);
       const body = await res?.json().catch(() => null);
-      if (res?.ok && body) return setSpin({ draw: body.draw, pool: body.pool, key: Date.now(), twist: respin ? null : PRIZE_TWISTS[prize - 1] ?? null });
+      if (res?.ok && body) return setSpin({ draw: body.draw, pool: body.pool, key: Date.now(), twist: respin ? null : twistFor(prize) });
       setSpinning(false);
       setSpin(null); // a failed respin must not leave the skipped student's name above the wheel
       if (res?.status === 401) return onSignedOut();

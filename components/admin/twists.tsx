@@ -1,45 +1,67 @@
 "use client";
 
-import { playBoing, playBoom, playCreak, playDrumroll, playSparkleRise, playSqueak, playStep, playThud, playWhoosh } from "@/lib/sfx";
+import { playBoing, playHowl, playRoar, playRumble, playSqueak, playStep, playThunder } from "@/lib/sfx";
 
-// Each prize's spin ends with a twist: the wheel slows onto one name, then something happens and it moves on to
-// another. The winner is still the one the server drew; the first name is only where the wheel pauses for the show.
-// Drawn in the wheel's SVG (centre 0,0, rim radius 99, pointer on top), animated frame by frame by Wheel.tsx.
-export type TwistId = "wind" | "penguin" | "snowball" | "slip" | "star";
+// Each prize's spin is hit by a "natural disaster" just as it's settling: the wheel is nudged off the name it was
+// about to stop on, onto the winner the server drew. Big and full-screen, so the room sees nature did it, not us.
+// Which disaster comes with which prize is shuffled (twistFor), each strikes at a random moment and in a random
+// direction. Drawn in a full-screen SVG in pixels (TwistLayers), animated frame by frame by Wheel.tsx.
+export type TwistId = "penguin" | "earthquake" | "lightning" | "avalanche" | "tornado";
+const ALL: TwistId[] = ["penguin", "earthquake", "lightning", "avalanche", "tornado"];
 
-/** One per prize, in order; the last prize gets the biggest show. */
-export const PRIZE_TWISTS: TwistId[] = ["wind", "penguin", "snowball", "slip", "star"];
+/** This draw's disaster for a prize: a random order, kept for the browser tab so a reload doesn't repeat one. */
+export function twistFor(prize: number): TwistId {
+  const KEY = "lucky-draw-twists";
+  let order: TwistId[] = [];
+  try {
+    order = JSON.parse(sessionStorage.getItem(KEY) ?? "[]");
+  } catch {}
+  if (order.length !== ALL.length || !ALL.every((t) => order.includes(t))) {
+    order = [...ALL].sort(() => Math.random() - 0.5);
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify(order));
+    } catch {}
+  }
+  return order[(prize - 1) % order.length];
+}
 
-export type TwistRun = { frame: (t: number, wheelTurned: number) => void; stop: () => void };
+/** Where things are on screen, in CSS pixels: the wheel's centre and rim radius, and the viewport. */
+export type Scene = { layer: SVGGElement; page: HTMLElement | null; cx: number; cy: number; r: number; w: number; h: number; dir: 1 | -1 };
+/** frame() may return extra degrees to shake the wheel by. */
+export type TwistRun = { frame: (t: number, turned: number) => number | void; stop: () => void };
 export type Twist = {
-  /** +1: the wheel goes on turning (clockwise) to the winner; -1: it's pushed back. */
-  dir: 1 | -1;
-  /** How many slices it moves, for slices `step` degrees wide. */
+  banner: [number, number, string];
+  /** How long before the spin would have stopped it strikes (ms), random each time. */
+  lead: () => number;
+  /** Fixed direction, or null for a random one: +1 the wheel turns on (clockwise), -1 it's pushed back. */
+  dir: 1 | -1 | null;
   slices: (step: number) => number;
+  /** A tornado also swings it a whole turn round. */
+  extraTurn?: boolean;
   duration: number;
-  /** When the wheel moves from the paused name to the winner (ms into the twist), and how. */
   move: [number, number];
   ease: (k: number) => number;
-  caption: [number, number, string];
-  start: (layer: SVGGElement, wheel: SVGGElement, pointer: SVGPathElement) => TwistRun;
+  start: (scene: Scene) => TwistRun;
 };
 
 type Pt = [number, number];
-const rim = (deg: number, r = 99): Pt => {
-  const a = (deg * Math.PI) / 180;
-  return [r * Math.sin(a), -r * Math.cos(a)];
-};
 const span = (t: number, start: number, end: number) => Math.max(0, Math.min(1, (t - start) / (end - start)));
-const bezier = (p: number, a: Pt, b: Pt, c: Pt): Pt => [
-  (1 - p) ** 2 * a[0] + 2 * (1 - p) * p * b[0] + p * p * c[0],
-  (1 - p) ** 2 * a[1] + 2 * (1 - p) * p * b[1] + p * p * c[1],
-];
-const inOutCubic = (k: number) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const inOutSine = (k: number) => -(Math.cos(Math.PI * k) - 1) / 2;
+const inOutCubic = (k: number) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
+const outCubic = (k: number) => 1 - (1 - k) ** 3;
 const outBack = (k: number) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
+const between = (a: number, b: number) => a + Math.random() * (b - a);
 const byStep = (step: number) => (step >= 20 ? 1 : step >= 8 ? 2 : 3); // a move the room can see, whatever the size
 const set = (el: Element, attrs: Record<string, string | number>) => Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
 const all = <T extends Element>(root: Element, selector: string) => [...root.querySelectorAll<T>(selector)];
+const f1 = (n: number) => n.toFixed(1);
+
+/** A point on the wheel's rim, `deg` clockwise from the top. */
+const rimOf = (s: Scene, deg: number, k = 1): Pt => {
+  const a = (deg * Math.PI) / 180;
+  return [s.cx + s.r * k * Math.sin(a), s.cy - s.r * k * Math.cos(a)];
+};
 
 /** Plays each [ms, sound] once, when the twist's clock passes it. */
 function cues(list: [number, () => void][]) {
@@ -47,257 +69,296 @@ function cues(list: [number, () => void][]) {
   return (t: number) => list.forEach(([at, play], i) => t >= at && !done.has(i) && (done.add(i), play()));
 }
 
+/** Shakes the whole page; amplitude in px. */
+function shakePage(page: HTMLElement | null, t: number, amp: number) {
+  if (!page) return;
+  if (amp < 0.3) return void (page.style.transform = "");
+  const x = amp * (0.6 * Math.sin(t * 0.061) + 0.4 * Math.sin(t * 0.137));
+  const y = amp * 0.7 * (0.6 * Math.sin(t * 0.083 + 1) + 0.4 * Math.sin(t * 0.191));
+  page.style.transform = `translate(${f1(x)}px, ${f1(y)}px) rotate(${((amp / 30) * 0.8 * Math.sin(t * 0.047)).toFixed(2)}deg)`;
+}
+
 // fixed pseudo-random spreads (no Math.random in render)
-const seq = (n: number, f: (i: number) => object) => Array.from({ length: n }, (_, i) => f(i));
-const STREAKS = seq(16, (i) => ({ y: -92 + ((i * 113) % 184), delay: (i * 137) % 650, len: 38 + ((i * 29) % 46), dur: 520 + ((i * 53) % 260) })) as { y: number; delay: number; len: number; dur: number }[];
-const FLAKES = seq(36, (i) => ({ y: -110 + ((i * 67) % 220), delay: (i * 97) % 900, r: 1.6 + (i % 3) * 0.8, dur: 1000 + ((i * 71) % 500), amp: 6 + ((i * 13) % 14) })) as { y: number; delay: number; r: number; dur: number; amp: number }[];
-const BITS = seq(18, (i) => ({ a: -80 + (i * 160) / 17 + ((i * 7) % 9), speed: 30 + ((i * 37) % 40), r: 1.8 + (i % 4) * 0.7 })) as { a: number; speed: number; r: number }[];
-const SPARKS = seq(6, (i) => ({ a: -150 + i * 60 })) as { a: number }[];
-const BURSTS: { at: number; x: number; y: number; color: string }[] = [
-  { at: 2400, x: -150, y: -60, color: "#ffd36b" },
-  { at: 2560, x: 152, y: -82, color: "#ff8fb8" },
-  { at: 2720, x: -142, y: 86, color: "#7fe3c4" },
-  { at: 2880, x: 150, y: 72, color: "#8ec5ff" },
-];
-const BURST_PARTS = 20;
-const TRAIL = 14;
-const STAR = "M0 -7C.6 -1.6 1.6 -.6 7 0C1.6 .6 .6 1.6 0 7C-.6 1.6 -1.6 .6 -7 0C-1.6 -.6 -.6 -1.6 0 -7Z";
+const seq = <T,>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
+const DEBRIS = seq(46, (i) => ({ x: ((i * 61) % 100) / 100, delay: 150 + ((i * 113) % 1100), size: 7 + ((i * 7) % 12), spin: ((i * 37) % 7) - 3, ice: i % 3 === 0 }));
+const SPARKS = seq(26, (i) => ({ a: (i * 360) / 26 + ((i * 11) % 9), len: 40 + ((i * 29) % 70) }));
+const SMOKE = seq(7, (i) => ({ dx: ((i * 23) % 50) - 25, dy: -((i * 17) % 40), delay: 80 * i }));
+const SPRAY = seq(54, (i) => ({ dy: ((i * 37) % 100) / 100, vx: 0.25 + ((i * 13) % 50) / 100, vy: 0.5 + ((i * 29) % 60) / 100, size: 4 + ((i * 7) % 9), delay: (i * 41) % 900 }));
+const BOULDERS = seq(9, (i) => ({ dy: i / 8, r: 0.32 + ((i * 17) % 30) / 100, dx: ((i * 23) % 40) / 100 }));
+const RINGS = 18;
+const SWIRL = seq(36, (i) => ({ level: ((i * 37) % 100) / 100, phase: (i * 2.4) % (Math.PI * 2), speed: 0.006 + ((i * 7) % 5) * 0.0012, size: 4 + ((i * 11) % 9), kind: i % 6 }));
+const SWIRL_COLORS = ["#ffffff", "#e8eeff", "#ffd36b", "#ffffff", "#ff8fb8", "#cfd9f7"];
 
 export const TWISTS: Record<TwistId, Twist> = {
-  // A gust of snow blows across and pushes the wheel on.
-  wind: {
-    dir: 1,
-    slices: byStep,
-    duration: 2700,
-    move: [900, 2100],
-    ease: inOutCubic,
-    caption: [500, 2300, "A gust of wind!"],
-    start(layer) {
-      set(layer, { display: "inline" });
-      const streaks = all<SVGLineElement>(layer, "[data-streak]");
-      const flakes = all<SVGCircleElement>(layer, "[data-flake]");
-      const cue = cues([[450, playWhoosh]]);
-      return {
-        frame(t) {
-          cue(t);
-          streaks.forEach((el, i) => {
-            const s = STREAKS[i];
-            const p = (t - 450 - s.delay) / s.dur;
-            if (p < 0 || p > 1) return set(el, { opacity: 0 });
-            const x = -250 + p * 520;
-            set(el, { x1: x - s.len, x2: x, y1: s.y, y2: s.y + s.len * 0.08, opacity: Math.sin(p * Math.PI) * 0.85 });
-          });
-          flakes.forEach((el, i) => {
-            const f = FLAKES[i];
-            const p = (t - 500 - f.delay) / f.dur;
-            if (p < 0 || p > 1) return set(el, { opacity: 0 });
-            set(el, { cx: -240 + p * 490, cy: f.y + Math.sin(p * Math.PI * 3) * f.amp + p * 24, opacity: Math.sin(p * Math.PI) });
-          });
-        },
-        stop: () => set(layer, { display: "none" }),
-      };
-    },
-  },
-
   // A penguin in a Santa hat waddles past in front; its scarf snags the wheel and drags it, then snaps free.
   penguin: {
-    dir: -1,
+    banner: [1700, 3400, "Penguin crossing!"],
+    lead: () => between(400, 1200),
+    dir: -1, // it walks to the right, dragging the bottom of the wheel with it
     slices: byStep,
     duration: 4000,
     move: [1800, 2700],
     ease: inOutSine,
-    caption: [1700, 3300, "Tangled scarf!"],
-    start(layer) {
-      set(layer, { display: "inline" });
-      const penguin = layer.querySelector("[data-penguin]")!;
-      const body = layer.querySelector("[data-body]")!;
-      const tail = layer.querySelector("[data-tail]")!;
-      const rope = layer.querySelector("[data-rope]")!;
+    start(s) {
+      set(s.layer, { display: "inline" });
+      const penguin = s.layer.querySelector("[data-penguin]")!;
+      const body = s.layer.querySelector("[data-body]")!;
+      const tail = s.layer.querySelector("[data-tail]")!;
+      const rope = s.layer.querySelector("[data-rope]")!;
       const cue = cues([[1700, playSqueak], [2700, playBoing]]);
+      const size = s.r / 52; // the penguin stands most of the wheel's radius tall
+      const ground = Math.min(s.h - 10, s.cy + s.r * 1.02);
       const SNAG = 216; // where on the rim the scarf catches (degrees from the top), behind the penguin
-      const SIZE = 1.35;
+      set(rope, { "stroke-width": f1(3.2 * size) });
       let lastStep = -1;
       return {
         frame(t, turned) {
           cue(t);
-          let x = 0;
-          let y = 112;
+          let x: number;
+          let y = ground;
           let lean = 0;
           let speed = 0.012;
           let sway = 7;
-          if (t < 1700) x = -230 + 220 * (t / 1700);
+          if (t < 1700) x = lerp(-60 * size, s.cx - 0.2 * s.r, t / 1700);
           else if (t < 2700) {
-            x = -10 + 60 * inOutSine(span(t, 1700, 2700));
+            x = lerp(s.cx - 0.2 * s.r, s.cx + 0.6 * s.r, inOutSine(span(t, 1700, 2700)));
             lean = 14;
             sway = 3;
           } else if (t < 3000) {
             const p = span(t, 2700, 3000);
-            x = 50 + 15 * p;
-            y -= 12 * Math.sin(Math.PI * p);
+            x = s.cx + 0.6 * s.r + 0.15 * s.r * p;
+            y -= 14 * size * Math.sin(Math.PI * p);
             lean = 24 * (1 - p);
           } else {
-            x = 65 + 230 * span(t, 3000, 3800);
+            x = lerp(s.cx + 0.75 * s.r, s.w + 70 * size, span(t, 3000, 3900));
             speed = 0.026;
           }
           const walking = t < 1700 || t >= 3000;
-          const step = Math.floor(t / (walking && t >= 3000 ? 150 : 280));
-          if (walking && step !== lastStep && x < 200) playStep();
+          const step = Math.floor(t / (t >= 3000 ? 150 : 280));
+          if (walking && step !== lastStep && x < s.w) playStep();
           lastStep = step;
-          set(penguin, { transform: `translate(${x.toFixed(1)} ${(y - Math.abs(Math.sin(t * speed)) * 2).toFixed(1)}) scale(${SIZE})` });
-          set(body, { transform: `rotate(${(sway * Math.sin(t * speed) + lean).toFixed(1)})` });
+          set(penguin, { transform: `translate(${f1(x)} ${f1(y - Math.abs(Math.sin(t * speed)) * 2 * size)}) scale(${size.toFixed(3)})` });
+          set(body, { transform: `rotate(${f1(sway * Math.sin(t * speed) + lean)})` });
           const snagged = t >= 1700 && t < 2700;
-          set(tail, {
-            display: snagged ? "none" : "inline",
-            d: `M-8 -19Q-18 ${(-21 + 3 * Math.sin(t * 0.02)).toFixed(1)} -27 ${(-13 + 4 * Math.sin(t * 0.02 + 1.2)).toFixed(1)}`,
-          });
+          set(tail, { display: snagged ? "none" : "inline", d: `M-8 -19Q-18 ${f1(-21 + 3 * Math.sin(t * 0.02))} -27 ${f1(-13 + 4 * Math.sin(t * 0.02 + 1.2))}` });
           if (!snagged) return set(rope, { display: "none" });
-          const [sx, sy] = rim(SNAG + turned);
-          const [nx, ny] = [x - 6 * SIZE, y - 19 * SIZE]; // the scarf's knot at the neck
-          set(rope, { display: "inline", d: `M${sx.toFixed(1)} ${sy.toFixed(1)}Q${((sx + nx) / 2).toFixed(1)} ${((sy + ny) / 2 + 3).toFixed(1)} ${nx.toFixed(1)} ${ny.toFixed(1)}` });
+          const [sx, sy] = rimOf(s, SNAG + turned);
+          const [nx, ny] = [x - 6 * size, y - 19 * size]; // the scarf's knot at the neck
+          set(rope, { display: "inline", d: `M${f1(sx)} ${f1(sy)}Q${f1((sx + nx) / 2)} ${f1((sy + ny) / 2 + 4 * size)} ${f1(nx)} ${f1(ny)}` });
         },
-        stop: () => set(layer, { display: "none" }),
+        stop: () => set(s.layer, { display: "none" }),
       };
     },
   },
 
-  // A snowball flies in, smacks the rim and knocks the wheel back.
-  snowball: {
-    dir: -1,
+  // The ground shakes: the whole screen, the wheel with it; snow and ice fall, the floor cracks.
+  earthquake: {
+    banner: [250, 2400, "Earthquake!"],
+    lead: () => between(300, 1000),
+    dir: null,
     slices: byStep,
-    duration: 2300,
-    move: [1000, 1650],
-    ease: outBack,
-    caption: [1000, 2200, "Snowball!"],
-    start(layer, wheel) {
-      set(layer, { display: "inline" });
-      const ball = layer.querySelector("[data-ball]")!;
-      const bits = all<SVGCircleElement>(layer, "[data-bit]");
-      const hit = rim(55);
-      const cue = cues([[1000, playThud]]);
+    duration: 2700,
+    move: [350, 1700],
+    ease: inOutSine,
+    start(s) {
+      set(s.layer, { display: "inline" });
+      const debris = all<SVGRectElement>(s.layer, "[data-debris]");
+      const crack = s.layer.querySelector("[data-crack]")!;
+      const floor = Math.min(s.h - 20, s.cy + s.r * 1.08);
+      // a jagged crack across the floor under the wheel
+      const pts: Pt[] = seq(15, (i) => [lerp(s.cx - 2 * s.r, s.cx + 2 * s.r, i / 14), floor + (i % 2 ? -1 : 1) * (6 + ((i * 7) % 12))]);
+      const d = `M${pts.map((p) => `${f1(p[0])} ${f1(p[1])}`).join("L")}`;
+      all<SVGPathElement>(crack, "path").forEach((p) => set(p, { d, "stroke-dasharray": 4 * s.r, "stroke-dashoffset": 4 * s.r }));
+      const cue = cues([[0, () => playRumble(2.3)]]);
       return {
         frame(t) {
           cue(t);
-          if (t >= 400 && t < 1000) {
-            const p = span(t, 400, 1000);
-            const [x, y] = bezier(p, [260, -170], [190, -230], hit);
-            set(ball, { display: "inline", transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(0.6 + 0.9 * p).toFixed(2)})` });
-          } else set(ball, { display: "none" });
-          const p = span(t, 1000, 1750);
-          bits.forEach((el, i) => {
-            const b = BITS[i];
-            if (p <= 0 || p >= 1) return set(el, { opacity: 0 });
-            const a = ((55 + b.a) * Math.PI) / 180;
-            const d = b.speed * (1 - (1 - p) ** 2);
-            set(el, { cx: hit[0] + Math.sin(a) * d, cy: hit[1] - Math.cos(a) * d + 40 * p * p, opacity: 1 - p });
+          const strength = span(t, 0, 300) * (1 - span(t, 1300, 2100));
+          shakePage(s.page, t, 30 * strength);
+          debris.forEach((el, i) => {
+            const b = DEBRIS[i];
+            const p = (t - b.delay) / 1300;
+            if (p < 0 || p > 1) return set(el, { opacity: 0 });
+            const x = b.x * s.w + Math.sin(p * 6 + i) * 12;
+            const y = -30 + p * p * (s.h + 60);
+            set(el, { opacity: 1, transform: `translate(${f1(x)} ${f1(y)}) rotate(${f1(p * 400 * b.spin)})` });
           });
-          const since = t - 1000;
-          const shake = since > 0 && since < 500 ? 4 * Math.sin(since * 0.09) * Math.exp(-since / 160) : 0;
-          if (shake) set(wheel, { transform: `translate(${shake.toFixed(2)} ${(shake * 0.4).toFixed(2)})` });
-          else wheel.removeAttribute("transform");
+          set(crack, { opacity: f1(1 - span(t, 2000, 2700)) });
+          all<SVGPathElement>(crack, "path").forEach((p) => set(p, { "stroke-dashoffset": f1(4 * s.r * (1 - outCubic(span(t, 350, 1000)))) }));
+          return 4 * strength * Math.sin(t * 0.09);
         },
         stop: () => {
-          set(layer, { display: "none" });
-          wheel.removeAttribute("transform");
+          set(s.layer, { display: "none" });
+          shakePage(s.page, 0, 0);
         },
       };
     },
   },
 
-  // The wheel stops. Drumroll… and it creaks over one more notch.
-  slip: {
-    dir: 1,
-    slices: () => 1,
-    duration: 3700,
-    move: [2000, 3300],
-    ease: inOutSine,
-    caption: [1900, 3500, "Wait… it's still moving!"],
-    start(layer, _wheel, pointer) {
-      set(layer, { display: "inline" });
-      const sparks = all<SVGPathElement>(layer, "[data-spark]");
-      const cue = cues([[150, () => playDrumroll(1.6)], [1900, playCreak]]);
+  // The sky goes dark, a bolt hits the rim with a flash, sparks and smoke, and knocks the wheel.
+  lightning: {
+    banner: [520, 2300, "Lightning strike!"],
+    lead: () => between(200, 900),
+    dir: null,
+    slices: byStep,
+    duration: 2400,
+    move: [520, 1150],
+    ease: outBack,
+    start(s) {
+      set(s.layer, { display: "inline" });
+      const dark = s.layer.querySelector("[data-dark]")!;
+      const flash = s.layer.querySelector("[data-flash]")!;
+      const bolts = all<SVGPathElement>(s.layer, "[data-bolt]");
+      const sparks = all<SVGLineElement>(s.layer, "[data-spark]");
+      const smoke = all<SVGCircleElement>(s.layer, "[data-smoke]");
+      // it hits the side the wheel is pushed from
+      const hit = rimOf(s, s.dir > 0 ? -50 : 50);
+      const bolt: Pt[] = [[hit[0] + s.dir * s.r * 0.6, -20]];
+      for (let i = 1; i < 10; i++) bolt.push([lerp(bolt[0][0], hit[0], i / 10) + between(-45, 45), lerp(-20, hit[1], i / 10)]);
+      bolt.push(hit);
+      const branch: Pt[] = [bolt[4], [bolt[4][0] + between(40, 90) * -s.dir, bolt[4][1] + 70], [bolt[4][0] + between(70, 130) * -s.dir, bolt[4][1] + 150]];
+      const d = `M${bolt.map((p) => `${f1(p[0])} ${f1(p[1])}`).join("L")}M${branch.map((p) => `${f1(p[0])} ${f1(p[1])}`).join("L")}`;
+      bolts.forEach((b) => set(b, { d }));
+      set(flash, { width: s.w, height: s.h });
+      set(dark, { width: s.w, height: s.h });
+      const cue = cues([[500, playThunder]]);
       return {
         frame(t) {
           cue(t);
-          const k = t - 1900;
-          if (k > 0 && k < 1400) set(pointer, { transform: `rotate(${(13 * Math.sin(k * 0.025) * Math.exp(-k / 500)).toFixed(2)} 0 -97)` });
-          else pointer.removeAttribute("transform");
-          const p = span(t, 1900, 2600);
+          set(dark, { opacity: f1(0.62 * span(t, 0, 450) * (1 - span(t, 1300, 2000))) });
+          const flashes = Math.max(t >= 500 ? 0.95 * (1 - span(t, 500, 720)) : 0, t >= 740 ? 0.6 * (1 - span(t, 740, 860)) : 0);
+          set(flash, { opacity: flashes.toFixed(2) });
+          const on = (t >= 500 && t < 660) || (t >= 740 && t < 820);
+          bolts.forEach((b) => set(b, { opacity: on ? 1 : 0 }));
+          const p = span(t, 500, 1050);
           sparks.forEach((el, i) => {
             if (p <= 0 || p >= 1) return set(el, { opacity: 0 });
             const a = (SPARKS[i].a * Math.PI) / 180;
-            const d = 6 + 16 * p;
-            set(el, { opacity: 1 - p, transform: `translate(${(Math.sin(a) * d).toFixed(1)} ${(-100 - Math.cos(a) * d).toFixed(1)}) scale(${(0.7 - 0.4 * p).toFixed(2)})` });
+            const near = 10 + SPARKS[i].len * p * 0.6;
+            const far = near + SPARKS[i].len * (1 - p) * 0.8;
+            set(el, { x1: f1(hit[0] + Math.sin(a) * near), y1: f1(hit[1] - Math.cos(a) * near), x2: f1(hit[0] + Math.sin(a) * far), y2: f1(hit[1] - Math.cos(a) * far), opacity: f1(1 - p) });
           });
+          smoke.forEach((el, i) => {
+            const q = span(t, 600 + SMOKE[i].delay, 1700 + SMOKE[i].delay);
+            if (q <= 0 || q >= 1) return set(el, { opacity: 0 });
+            set(el, { cx: f1(hit[0] + SMOKE[i].dx * (1 + q)), cy: f1(hit[1] + SMOKE[i].dy - 60 * q), r: f1(12 + 55 * q), opacity: f1(0.5 * (1 - q)) });
+          });
+          shakePage(s.page, t, t >= 500 && t < 900 ? 14 * (1 - span(t, 500, 900)) : 0);
         },
         stop: () => {
-          set(layer, { display: "none" });
-          pointer.removeAttribute("transform");
+          set(s.layer, { display: "none" });
+          shakePage(s.page, 0, 0);
         },
       };
     },
   },
 
-  // A shooting star circles the wheel, drags it along past the pointer, and bursts into fireworks.
-  star: {
-    dir: 1,
+  // A wall of snow slides down from one side, buries the bottom of the wheel and shoves it round, then melts away.
+  avalanche: {
+    banner: [500, 2700, "Avalanche!"],
+    lead: () => between(300, 1000),
+    dir: null,
     slices: byStep,
-    duration: 3900,
-    move: [1350, 2100],
-    ease: inOutCubic,
-    caption: [300, 2300, "A shooting star!"],
-    start(layer) {
-      set(layer, { display: "inline" });
-      const star = layer.querySelector("[data-star]")!;
-      const trail = all<SVGCircleElement>(layer, "[data-trail]");
-      const parts = all<SVGCircleElement>(layer, "[data-part]");
-      const history: Pt[] = [];
-      const cue = cues([[300, playSparkleRise], ...BURSTS.map((b): [number, () => void] => [b.at, playBoom])]);
+    duration: 3300,
+    move: [700, 1800],
+    ease: outCubic,
+    start(s) {
+      set(s.layer, { display: "inline" });
+      const mass = s.layer.querySelector("[data-mass]")!;
+      const boulders = all<SVGCircleElement>(s.layer, "[data-boulder]");
+      const shades = all<SVGCircleElement>(s.layer, "[data-shade]");
+      const back = s.layer.querySelector("[data-back]")!;
+      const spray = all<SVGCircleElement>(s.layer, "[data-spray]");
+      // pushed back (-1) = it comes from the left and drags the bottom of the wheel to the right; +1 from the right
+      const from = s.dir < 0 ? -1 : 1;
+      const top = s.cy - 0.15 * s.r;
+      const height = s.h - top + 40;
+      set(back, { x: from < 0 ? -3 * s.w : 0, y: top + 0.25 * s.r, width: 3 * s.w, height });
+      boulders.forEach((el, i) => set(el, { cx: f1(-from * BOULDERS[i].dx * s.r), cy: f1(top + BOULDERS[i].dy * height), r: f1(BOULDERS[i].r * s.r * 1.4) }));
+      shades.forEach((el, i) => set(el, { cx: f1(-from * (BOULDERS[i].dx * s.r + 0.25 * s.r)), cy: f1(top + BOULDERS[i].dy * height + 0.18 * s.r), r: f1(BOULDERS[i].r * s.r * 1.2) }));
+      const cue = cues([[0, () => playRoar(2.6)]]);
       return {
         frame(t) {
           cue(t);
-          let pos: Pt | null = null;
-          if (t >= 300 && t < 900) pos = bezier(span(t, 300, 900), [-250, -190], [-215, -30], rim(270, 114));
-          else if (t >= 900 && t < 2100) pos = rim(270 + 180 * inOutCubic(span(t, 900, 2100)), 114);
-          else if (t >= 2100 && t < 2450) pos = bezier(span(t, 2100, 2450), rim(90, 114), [170, -30], [240, -150]);
-          if (pos) {
-            history.unshift(pos);
-            set(star, { display: "inline", transform: `translate(${pos[0].toFixed(1)} ${pos[1].toFixed(1)}) rotate(${(t * 0.4).toFixed(0)})` });
-          } else {
-            history.pop(); // the tail catches up and fades out
-            set(star, { display: "none" });
-          }
-          history.length = Math.min(history.length, TRAIL);
-          trail.forEach((el, i) => {
-            const h = history[i];
-            if (!h) return set(el, { opacity: 0 });
-            set(el, { cx: h[0].toFixed(1), cy: h[1].toFixed(1), r: (5.5 * (1 - i / TRAIL)).toFixed(2), opacity: (0.9 * (1 - i / TRAIL)).toFixed(2) });
+          const offscreen = from < 0 ? -0.4 * s.w : s.w + 0.4 * s.w;
+          const reach = s.cx - from * 0.35 * s.r;
+          const deep = s.cx + from * 0.05 * s.r;
+          const front = t < 1100 ? lerp(offscreen, reach, outCubic(t / 1100)) : lerp(reach, deep, inOutSine(span(t, 1100, 2300)));
+          set(mass, { transform: `translate(${f1(front)} ${f1(30 * span(t, 2300, 3300))})`, opacity: f1(1 - span(t, 2300, 3300)) });
+          spray.forEach((el, i) => {
+            const b = SPRAY[i];
+            const p = (t - b.delay) / 900;
+            if (p < 0 || p > 1 || t > 2400) return set(el, { opacity: 0 });
+            const x = front - from * (b.vx * 260 * p);
+            const y = top + b.dy * 0.4 * height - b.vy * 240 * p + 300 * p * p;
+            set(el, { cx: f1(x), cy: f1(y), r: f1(b.size), opacity: f1(1 - p) });
           });
-          parts.forEach((el, j) => {
-            const b = BURSTS[Math.floor(j / BURST_PARTS)];
-            const p = span(t, b.at, b.at + 1000);
-            if (p <= 0 || p >= 1) return set(el, { opacity: 0 });
-            const a = (((j % BURST_PARTS) * 360) / BURST_PARTS + b.at) * (Math.PI / 180);
-            const d = 72 * (0.55 + (0.45 * ((j * 7) % 5)) / 4) * (1 - (1 - p) ** 3); // uneven speeds: a burst, not a ring
-            set(el, { cx: (b.x + Math.sin(a) * d).toFixed(1), cy: (b.y - Math.cos(a) * d + 26 * p * p).toFixed(1), opacity: (1 - p * p).toFixed(2), r: (3.6 * (1 - p * 0.55)).toFixed(2) });
-          });
+          shakePage(s.page, t, t >= 600 && t < 1800 ? 9 * Math.sin(Math.PI * span(t, 600, 1800)) : 0);
         },
-        stop: () => set(layer, { display: "none" }),
+        stop: () => {
+          set(s.layer, { display: "none" });
+          shakePage(s.page, 0, 0);
+        },
+      };
+    },
+  },
+
+  // A tornado crosses the screen, catches the wheel and whirls it a whole turn round, then moves on.
+  tornado: {
+    banner: [600, 3100, "Tornado!"],
+    lead: () => between(300, 1100),
+    dir: null,
+    slices: byStep,
+    extraTurn: true,
+    duration: 3700,
+    move: [1100, 2400],
+    ease: inOutCubic,
+    start(s) {
+      set(s.layer, { display: "inline" });
+      const rings = all<SVGEllipseElement>(s.layer, "[data-ring]");
+      const bits = all<SVGCircleElement>(s.layer, "[data-swirl]");
+      const ground = Math.min(s.h - 10, s.cy + s.r * 1.05);
+      const wide = s.r * 0.95;
+      const cue = cues([[0, () => playHowl(3.4)]]);
+      // it comes in from the side it turns the wheel away from
+      const enter = s.dir > 0 ? s.w + wide * 1.3 : -wide * 1.3;
+      const leave = s.dir > 0 ? -wide * 1.3 : s.w + wide * 1.3;
+      return {
+        frame(t) {
+          cue(t);
+          const x = t < 1200 ? lerp(enter, s.cx, outCubic(t / 1200)) : t < 2400 ? s.cx + Math.sin((t - 1200) * 0.004) * 0.15 * s.r : lerp(s.cx, leave, span(t, 2400, 3600) ** 2);
+          const level = (k: number) => lerp(-30, ground, k);
+          const radius = (k: number) => lerp(wide, wide * 0.1, k ** 0.75);
+          const sway = (k: number) => Math.sin(t * 0.004 + k * 4) * (10 + 30 * k);
+          rings.forEach((el, i) => {
+            const k = i / (RINGS - 1);
+            set(el, { cx: f1(x + sway(k)), cy: f1(level(k)), rx: f1(radius(k)), ry: f1(radius(k) * 0.24) });
+          });
+          bits.forEach((el, i) => {
+            const b = SWIRL[i];
+            const k = b.level;
+            const a = b.phase + t * b.speed * 1.6;
+            const behind = Math.sin(a) < 0;
+            set(el, { cx: f1(x + sway(k) + Math.cos(a) * radius(k) * 1.15), cy: f1(level(k) + Math.sin(a) * radius(k) * 0.28), r: b.size, opacity: behind ? 0.45 : 1 });
+          });
+          shakePage(s.page, t, t >= 1100 && t < 2500 ? 7 : 0);
+          set(s.layer, { opacity: f1(1 - span(t, 3300, 3700)) });
+        },
+        stop: () => {
+          set(s.layer, { display: "none", opacity: 1 });
+          shakePage(s.page, 0, 0);
+        },
       };
     },
   },
 };
 
-/** The twists' drawings, hidden until one plays. Goes last inside the wheel's <svg>, so it's in front of the wheel. */
+/** The disasters' drawings, hidden until one plays. Inside a full-screen <svg> in front of everything (px units). */
 export function TwistLayers() {
   return (
     <>
-      <g data-twist="wind" display="none" pointerEvents="none">
-        {STREAKS.map((_, i) => <line key={i} data-streak stroke="#fff" strokeWidth={1.6 + (i % 3) * 0.7} strokeLinecap="round" opacity="0" />)}
-        {FLAKES.map((f, i) => <circle key={i} data-flake r={f.r} fill="#fff" opacity="0" />)}
-      </g>
-
-      <g data-twist="penguin" display="none" pointerEvents="none">
-        <path data-rope stroke="#e5484d" strokeWidth="3" fill="none" strokeLinecap="round" display="none" />
+      <g data-twist="penguin" display="none">
+        <path data-rope stroke="#e5484d" fill="none" strokeLinecap="round" display="none" />
         <g data-penguin>
           <g data-body>
             <path data-tail stroke="#e5484d" strokeWidth="3.4" fill="none" strokeLinecap="round" />
@@ -321,29 +382,40 @@ export function TwistLayers() {
         </g>
       </g>
 
-      <g data-twist="snowball" display="none" pointerEvents="none">
-        <g data-ball display="none">
-          <circle r="7" fill="#fdfdff" />
-          <circle r="7" fill="none" stroke="#c9d4f5" strokeWidth="1.2" />
-          <circle cx="-2.2" cy="-2.4" r="2" fill="#fff" />
+      <g data-twist="earthquake" display="none">
+        <g data-crack>
+          <path stroke="#c3cdf5" strokeWidth="9" fill="none" strokeLinejoin="round" opacity="0.35" />
+          <path stroke="#05070f" strokeWidth="5" fill="none" strokeLinejoin="round" />
         </g>
-        {BITS.map((b, i) => <circle key={i} data-bit r={b.r} fill="#fff" opacity="0" />)}
+        {DEBRIS.map((b, i) => (
+          <rect key={i} data-debris x={-b.size / 2} y={-b.size / 2} width={b.size} height={b.size * (b.ice ? 1.6 : 0.8)} rx={b.ice ? 2 : b.size / 2}
+            fill={b.ice ? "#cfe3ff" : "#ffffff"} opacity="0" />
+        ))}
       </g>
 
-      <g data-twist="slip" display="none" pointerEvents="none">
-        {SPARKS.map((_, i) => <path key={i} data-spark d={STAR} fill="#ffe9a8" opacity="0" />)}
+      <g data-twist="lightning" display="none">
+        <rect data-dark fill="#02030a" opacity="0" />
+        {SMOKE.map((_, i) => <circle key={i} data-smoke fill="#9aa3b8" opacity="0" />)}
+        <path data-bolt stroke="#a9b9ff" strokeWidth="22" fill="none" strokeLinejoin="round" strokeLinecap="round" opacity="0" style={{ filter: "blur(8px)" }} />
+        <path data-bolt stroke="#ffffff" strokeWidth="6" fill="none" strokeLinejoin="round" strokeLinecap="round" opacity="0" />
+        {SPARKS.map((_, i) => <line key={i} data-spark stroke="#fff2a8" strokeWidth="3" strokeLinecap="round" opacity="0" />)}
+        <rect data-flash fill="#ffffff" opacity="0" />
       </g>
 
-      <g data-twist="star" display="none" pointerEvents="none">
-        {Array.from({ length: TRAIL }, (_, i) => <circle key={i} data-trail fill="#fff1c2" opacity="0" />)}
-        <g data-star display="none">
-          <circle r="16" fill="#ffd36b" opacity="0.3" />
-          <circle r="9" fill="#ffe9a8" opacity="0.55" />
-          <path d={STAR} fill="#fffbea" transform="scale(2.1)" />
+      <g data-twist="avalanche" display="none">
+        <g data-mass>
+          <rect data-back fill="#e9effd" />
+          {BOULDERS.map((_, i) => <circle key={`s${i}`} data-shade fill="#c9d5f3" />)}
+          {BOULDERS.map((_, i) => <circle key={`b${i}`} data-boulder fill="#f4f7ff" />)}
         </g>
-        <g filter="drop-shadow(0 0 3px rgb(255 255 255 / 0.6))">
-          {BURSTS.flatMap((b, bi) => Array.from({ length: BURST_PARTS }, (_, i) => <circle key={`${bi}-${i}`} data-part fill={b.color} opacity="0" />))}
-        </g>
+        {SPRAY.map((_, i) => <circle key={i} data-spray fill="#ffffff" opacity="0" />)}
+      </g>
+
+      <g data-twist="tornado" display="none">
+        {Array.from({ length: RINGS }, (_, i) => (
+          <ellipse key={i} data-ring fill="rgb(150 165 210 / 0.16)" stroke="rgb(225 232 255 / 0.65)" strokeWidth={6 - (i / RINGS) * 3} />
+        ))}
+        {SWIRL.map((b, i) => <circle key={i} data-swirl fill={SWIRL_COLORS[b.kind]} />)}
       </g>
     </>
   );
