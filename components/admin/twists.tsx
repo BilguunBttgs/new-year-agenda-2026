@@ -1,13 +1,13 @@
 "use client";
 
-import { playBaa, playBoing, playBonk, playChirp, playMeow, playSqueak, playStep, playSwish, playWoof } from "@/lib/sfx";
+import { playBaa, playBoing, playBonk, playChirp, playSqueak, playStep, playWoof } from "@/lib/sfx";
 
 // Each prize's spin ends with an animal getting in the way: as the wheel settles on a name, the animal nudges it on
-// to the winner the server drew. The penguin's scarf snags it, a cat swats it, a sheep headbutts it, a puppy tugs it
-// and a bird lands on it. Which animal comes with which prize is shuffled (twistFor); each arrives at a random moment.
+// to the winner the server drew. The penguin's scarf snags it, a sheep headbutts it, a puppy tugs it and a bird
+// lands on it: one animal per prize, shuffled (twistFor), each arriving at a random moment.
 // Drawn in a full-screen SVG in pixels (TwistLayers), animated frame by frame by Wheel.tsx.
-export type TwistId = "penguin" | "cat" | "sheep" | "puppy" | "bird";
-const ALL: TwistId[] = ["penguin", "cat", "sheep", "puppy", "bird"];
+export type TwistId = "penguin" | "sheep" | "puppy" | "bird";
+const ALL: TwistId[] = ["penguin", "sheep", "puppy", "bird"];
 
 /** This draw's animal for a prize: a random order, kept for the browser tab so a reload doesn't repeat one. */
 export function twistFor(prize: number): TwistId {
@@ -151,54 +151,6 @@ export const TWISTS: Record<TwistId, Twist> = {
     },
   },
 
-
-  // A cat walks up, sits, watches the wheel… and swats it with its paw.
-  cat: {
-    banner: [2100, 3500, "Cat attack!"],
-    lead: () => between(500, 1300),
-    dir: 1, // the paw sweeps the lower right of the rim down and to the left: clockwise
-    slices: byStep,
-    duration: 3900,
-    move: [2180, 2800],
-    ease: outCubic,
-    start(s) {
-      set(s.layer, { display: "inline" });
-      const cat = one(s.layer, "[data-cat]");
-      const body = one(s.layer, "[data-catbody]");
-      const arm = one(s.layer, "[data-arm]");
-      const tail = one(s.layer, "[data-cattail]");
-      const size = s.r / 46;
-      const ground = groundOf(s);
-      const touch = rimOf(s, 140);
-      const sitX = touch[0] + 20 * size;
-      const cue = cues([[1500, playMeow], [2150, playSwish]]);
-      const walk = steps(260);
-      return {
-        frame(t) {
-          cue(t);
-          let x = sitX;
-          let flip = false;
-          let bob = 0;
-          if (t < 1300) {
-            x = lerp(s.w + 50 * size, sitX, outCubic(t / 1300));
-            bob = Math.abs(Math.sin(t * 0.014)) * 2 * size;
-          } else if (t >= 3000) {
-            x = lerp(sitX, s.w + 60 * size, span(t, 3000, 3900));
-            flip = true;
-            bob = Math.abs(Math.sin(t * 0.016)) * 2 * size;
-          }
-          walk(t, (t < 1300 || t >= 3000) && x < s.w);
-          place(cat, x, ground - bob, size, flip);
-          set(body, { transform: `rotate(${f1(t >= 1300 && t < 2000 ? 3 * Math.sin(t * 0.006) : 0)})` });
-          // paw: resting, raised up and forward, then a fast swipe down across the rim
-          const paw = t < 2000 ? 10 : t < 2150 ? lerp(10, 150, span(t, 2000, 2150)) : t < 2330 ? lerp(150, 25, outCubic(span(t, 2150, 2330))) : lerp(25, 10, span(t, 2330, 2700));
-          set(arm, { transform: `translate(-5 -16) rotate(${f1(paw)})` });
-          set(tail, { transform: `rotate(${f1(12 * Math.sin(t * 0.005))} 9 -6)` });
-        },
-        stop: () => set(s.layer, { display: "none" }),
-      };
-    },
-  },
 
   // A sheep (2027 is the Year of the Sheep) backs up, charges and headbutts the wheel, then wobbles off dizzy.
   sheep: {
@@ -390,34 +342,6 @@ export function TwistLayers() {
         </g>
       </g>
 
-
-      <g data-twist="cat" display="none">
-        <g data-cat>
-          <g data-catbody>
-            <path data-cattail d="M9 -6C24 -8 24 -24 17 -34" stroke="#f0a04b" strokeWidth="4.5" fill="none" strokeLinecap="round" />
-            <ellipse cx="3" cy="-13" rx="12" ry="13" fill="#f4a259" />
-            <ellipse cx="-2" cy="-11" rx="6.5" ry="9" fill="#ffe3c4" />
-            <ellipse cx="7" cy="-1.8" rx="6" ry="2.6" fill="#f4a259" />
-            <path d="M6 -21q4 2 8 0M7 -15q4 2 7 0" stroke="#d9833d" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-            <g data-arm transform="translate(-5 -16) rotate(10)">
-              <path d="M0 0L0 13" stroke="#f4a259" strokeWidth="5.5" strokeLinecap="round" />
-              <ellipse cx="0" cy="14" rx="3.6" ry="2.8" fill="#ffe3c4" />
-            </g>
-            <circle cx="-4" cy="-30" r="10" fill="#f4a259" />
-            <path d="M-12.5 -35L-11 -46L-5 -38Z" fill="#f4a259" />
-            <path d="M-1 -39L3 -47L5.5 -36Z" fill="#f4a259" />
-            <path d="M-11 -37.5L-10.3 -43L-7.3 -39Z" fill="#ffb3c1" />
-            <path d="M.5 -38.5L2.8 -43L4 -37Z" fill="#ffb3c1" />
-            <path d="M-6 -38l0 3M-3.5 -38.6l0 3" stroke="#d9833d" strokeWidth="1.4" strokeLinecap="round" />
-            <ellipse cx="-8.3" cy="-31" rx="1.6" ry="2.3" fill="#1d2142" />
-            <ellipse cx="-1.8" cy="-31" rx="1.6" ry="2.3" fill="#1d2142" />
-            <circle cx="-8" cy="-31.8" r="0.55" fill="#fff" />
-            <circle cx="-1.5" cy="-31.8" r="0.55" fill="#fff" />
-            <path d="M-6 -27.5L-4 -27.5L-5 -26.3Z" fill="#ff8fa3" />
-            <path d="M-9 -26.5L-16 -27.5M-9 -25.5L-16 -24.5M-1 -26.5L6 -27.5M-1 -25.5L6 -24.5" stroke="#7a4a20" strokeWidth="0.6" />
-          </g>
-        </g>
-      </g>
 
       <g data-twist="sheep" display="none">
         <g data-sheep>

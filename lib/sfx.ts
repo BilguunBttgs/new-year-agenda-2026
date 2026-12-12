@@ -178,29 +178,6 @@ export function playBoing() {
   glide(t + 0.1, 0.45, 0.3, "sine", 640, 210);
 }
 
-/** A cartoon "meow": a tone rising and falling with a nasal filter. */
-export function playMeow() {
-  if (!ready()) return;
-  const c = ctx!;
-  const t = c.currentTime;
-  const osc = c.createOscillator();
-  osc.type = "sawtooth";
-  osc.frequency.setValueAtTime(420, t);
-  osc.frequency.exponentialRampToValueAtTime(820, t + 0.18);
-  osc.frequency.exponentialRampToValueAtTime(480, t + 0.55);
-  const nose = c.createBiquadFilter();
-  nose.type = "bandpass";
-  nose.frequency.setValueAtTime(900, t);
-  nose.frequency.exponentialRampToValueAtTime(1800, t + 0.2);
-  nose.frequency.exponentialRampToValueAtTime(700, t + 0.55);
-  nose.Q.value = 4;
-  const g = c.createGain();
-  env(g, t, 0.3, 0.6);
-  osc.connect(nose).connect(g).connect(out);
-  osc.start(t);
-  osc.stop(t + 0.65);
-}
-
 /** A sheep's "baa": a bleat wobbling fast. */
 export function playBaa() {
   if (!ready()) return;
@@ -253,8 +230,3 @@ export function playChirp() {
   [0, 0.12, 0.3].forEach((at, i) => glide(t + at, 0.09, 0.12, "sine", 2600 + i * 300, 4200 + i * 200));
 }
 
-/** A quick swipe through the air. */
-export function playSwish() {
-  if (!ready()) return;
-  noiseSweep(ctx!.currentTime, 0.25, 0.35, "bandpass", 800, 3200, 1.2);
-}

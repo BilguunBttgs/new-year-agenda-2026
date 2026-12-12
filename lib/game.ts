@@ -2,7 +2,7 @@
 // then both wait LOCK_MS before their next one. Everyone who reaches GOAL is in the Lucky Draw for PRIZES prizes.
 export const GOAL = 7;
 export const LOCK_MS = 2 * 60_000;
-export const PRIZES = 5;
+export const PRIZES = 4;
 
 /** id: a stand-in key (lib/server/sign.ts publicKey), never the students.id itself. */
 export type Person = { id: string; name: string; className: string | null };
